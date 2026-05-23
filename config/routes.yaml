@@ -1,0 +1,68 @@
+dock_to_station_1_biodegradable:
+  - wp_dock_exit
+  - wp_hallway_1
+  - wp_hallway_2
+  - wp_station_1_approach
+  - station_1_biodegradable
+
+dock_to_station_2_biodegradable:
+  - wp_dock_exit
+  - wp_hallway_1
+  - wp_hallway_2
+  - wp_station_2_approach_cp1
+  - wp_station_2_approach_cp2
+  - wp_station_2_approach
+  - station_2_biodegradable
+
+station_1_biodegradable_to_disposal_area:
+  - wp_station_1_approach
+  - wp_hallway_2
+  - wp_hallway_1
+  - wp_disposal_approach
+  - disposal_area
+
+station_2_biodegradable_to_disposal_area:
+  - wp_station_2_approach
+  - wp_station_2_approach_cp2
+  - wp_station_2_approach_cp1
+  - wp_hallway_2
+  - wp_hallway_1
+  - wp_disposal_approach
+  - disposal_area
+
+disposal_area_to_replacement_area:
+  - wp_disposal_approach
+  - wp_replacement_approach
+  - replacement_area
+
+replacement_area_to_station_1_biodegradable:
+  - wp_replacement_approach
+  - wp_hallway_1
+  - wp_hallway_2
+  - wp_station_1_approach
+  - station_1_biodegradable
+
+replacement_area_to_station_2_biodegradable:
+  - wp_replacement_approach
+  - wp_hallway_1
+  - wp_hallway_2
+  - wp_station_2_approach_cp1
+  - wp_station_2_approach_cp2
+  - wp_station_2_approach
+  - station_2_biodegradable
+
+station_1_biodegradable_to_dock:
+  - wp_station_1_approach
+  - wp_hallway_2
+  - wp_hallway_1
+  - wp_dock_exit
+  - dock
+
+station_2_biodegradable_to_dock:
+  - wp_station_2_approach
+  - wp_station_2_approach_cp2
+  - wp_station_2_approach_cp1
+  - wp_hallway_2
+  - wp_hallway_1
+  - wp_dock_exit
+  - dock

@@ -1,0 +1,80 @@
+hesis@thesis-desktop:~$ cat /home/thesis/thesis_ws/src/thesis_nav/thesis_nav/frame_stops.yaml
+dock_stop:
+  x: 0.0
+  y: 0.0
+  yaw_deg: 0.0
+
+wp_before_doorway:
+  x: 1.323
+  y: -0.624
+  yaw_deg: -24.3
+
+wp_doorway_center:
+  x: 0.919
+  y: -1.062
+  yaw_deg: -85.8
+
+wp_after_doorway:
+  x: 1.424
+  y: -2.899
+  yaw_deg: 7.1
+
+station1_bio_stop:
+  x: 2.438
+  y: -2.521
+  yaw_deg: 94.8
+
+disposal_stop:
+  x: -0.604
+  y: 1.509
+  yaw_deg: 25.5
+
+replacement_stop:
+  x: -0.100
+  y: 0.529
+  yaw_deg: 29.5
+
+station2_bio_stop:
+  x: 31.0
+  y: 6.650
+  yaw_deg: -46.1
+dock_stop:
+  x: 0.0
+  y: 0.0
+  yaw_deg: 0.0
+
+wp_before_doorway:
+  x: 0.875
+  y: -0.595
+  yaw_deg: -87.2
+
+wp_doorway_center:
+  x: 0.919
+  y: -1.062
+  yaw_deg: -85.8
+
+wp_after_doorway:
+  x: 1.424
+  y: -2.899
+  yaw_deg: 7.1
+
+station1_bio_stop:
+  x: 2.438
+  y: -2.521
+  yaw_deg: 94.8
+
+disposal_stop:
+  x: -0.604
+  y: 1.509
+  yaw_deg: 25.5
+
+replacement_stop:
+  x: -0.100
+  y: 0.529
+  yaw_deg: 29.5
+
+station2_bio_stop:
+  x: 31.0
+  y: 6.650
+  yaw_deg: -46.1
+

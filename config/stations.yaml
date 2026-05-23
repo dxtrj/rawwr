@@ -1,0 +1,112 @@
+dock:
+  x: -6.2256
+  y: 3.1418
+  yaw: -0.0811
+  yaw_deg: -4.65
+  qz: -0.0405
+  qw: 0.9992
+
+disposal_area:
+  x: -6.2215
+  y: 2.6759
+  yaw: 0.0377
+  yaw_deg: 2.16
+  qz: 0.0188
+  qw: 0.9998
+
+replacement_area:
+  x: -6.1887
+  y: 3.7120
+  yaw: -0.0453
+  yaw_deg: -2.60
+  qz: -0.0227
+  qw: 0.9997
+
+station_1_biodegradable:
+  x: -4.3005
+  y: 1.3173
+  yaw: 1.6227
+  yaw_deg: 92.97
+  qz: 0.7252
+  qw: 0.6885
+
+station_2_biodegradable:
+  x: -23.8690
+  y: 1.0878
+  yaw: -1.6271
+  yaw_deg: -93.23
+  qz: -0.7267
+  qw: 0.6869
+
+wp_dock_exit:
+  x: -6.8937
+  y: 3.2928
+  yaw: 0.0197
+  yaw_deg: 1.13
+  qz: 0.0098
+  qw: 1.0000
+
+wp_hallway_1:
+  x: -7.1926
+  y: 3.4308
+  yaw: -1.6523
+  yaw_deg: -94.67
+  qz: -0.7353
+  qw: 0.6777
+
+wp_hallway_2:
+  x: -7.7312
+  y: 0.6072
+  yaw: -0.0549
+  yaw_deg: -3.14
+  qz: -0.0274
+  qw: 0.9996
+
+wp_station_1_approach:
+  x: -4.4320
+  y: 0.2876
+  yaw: 1.5261
+  yaw_deg: 87.44
+  qz: 0.6911
+  qw: 0.7227
+
+wp_disposal_approach:
+  x: -7.8975
+  y: 3.7397
+  yaw: -0.0311
+  yaw_deg: -1.78
+  qz: -0.0156
+  qw: 0.9999
+
+wp_replacement_approach:
+  x: -7.7198
+  y: 4.9045
+  yaw: -0.0685
+  yaw_deg: -3.93
+  qz: -0.0343
+  qw: 0.9994
+
+wp_station_2_approach_cp1:
+  x: -17.1697
+  y: 0.7335
+  yaw: 3.0220
+  yaw_deg: 173.15
+  qz: 0.9982
+  qw: 0.0597
+
+wp_station_2_approach_cp2:
+  x: -21.7957
+  y: 1.0002
+  yaw: 2.9824
+  yaw_deg: 170.88
+  qz: 0.9968
+  qw: 0.0795
+
+wp_station_2_approach:
+  x: -23.6924
+  y: 2.0385
+  yaw: -1.6691
+  yaw_deg: -95.63
+  qz: -0.7410
+  qw: 0.6715
+

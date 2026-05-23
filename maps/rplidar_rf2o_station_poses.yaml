@@ -1,0 +1,31 @@
+dock_inside_home:
+  x: -1.6177
+  y: -0.5215
+  yaw: 2.9895
+  yaw_deg: 171.29
+  qz: 0.997110
+  qw: 0.075974
+
+dock_stop:
+  x: -3.3398
+  y: 0.0427
+  yaw: 2.8796
+  yaw_deg: 164.99
+  qz: 0.991430
+  qw: 0.130639
+
+docking_outside_test:
+  x: -1.2392
+  y: -0.5005
+  yaw: -3.1068
+  yaw_deg: -178.01
+  qz: 0.999849
+  qw: -0.017388
+
+docking_outside_test_2:
+  x: 0.2009
+  y: 0.0658
+  yaw: 3.0911
+  yaw_deg: 177.11
+  qz: 0.999682
+  qw: 0.025226

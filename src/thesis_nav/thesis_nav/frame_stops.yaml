@@ -1,0 +1,44 @@
+dock_stop:
+  x: 0.0
+  y: 0.0
+  yaw_deg: 0.0
+wp_before_doorway:
+  x: -0.988
+  y: 2.115
+  yaw_deg: 90.2
+wp_doorway_center:
+  x: -0.959
+  y: 2.82
+  yaw_deg: 90.5
+wp_after_doorway:
+  x: -1.0
+  y: 4.035
+  yaw_deg: -177.9
+wp_before_station1:
+  x: -3.9
+  y: 4.238
+  yaw_deg: -89.2
+station1_bio_stop:
+  x: 3.948
+  y: -3.659
+  yaw_deg: 98.9
+wp_before_disposal:
+  x: -0.94
+  y: -4.8
+  yaw_deg: -175.4
+wp_before_near_disposal:
+  x: -1.757
+  y: -2.301
+  yaw_deg: 99.6
+disposal_stop:
+  x: -0.599
+  y: -1.461
+  yaw_deg: 13.4
+replacement_stop:
+  x: -0.1
+  y: 0.529
+  yaw_deg: 29.5
+station2_bio_stop:
+  x: 31.0
+  y: 6.65
+  yaw_deg: -46.1
