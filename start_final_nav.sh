@@ -17,7 +17,8 @@ mkdir -p $LOG_DIR
 echo "Stopping old nodes..."
 sudo systemctl stop thesis_robot.service 2>/dev/null || true
 
-pkill -f ydlidar || true
+pkill -f sllidar || true
+pkill -f rplidar || true
 pkill -f amcl || true
 pkill -f map_server || true
 pkill -f astar_frame_navigator || true
@@ -28,18 +29,20 @@ sleep 2
 
 echo "Starting final navigation stack..."
 
-echo "1. Starting LiDAR..."
-ros2 launch ydlidar_ros2_driver ydlidar_launch.py \
-  params_file:=/home/thesis/thesis_ws/src/ydlidar_ros2_driver/params/TminiPro.yaml \
+echo "1. Starting RPLIDAR A3..."
+ros2 launch sllidar_ros2 sllidar_a3_launch.py \
   > $LOG_DIR/lidar.log 2>&1 &
 LIDAR_PID=$!
 
 sleep 4
 
-echo "2. Starting static TF base_link -> laser_frame..."
+echo "2. Starting static TF base_link -> LiDAR frames..."
 ros2 run tf2_ros static_transform_publisher 0 0 0.02 0 0 0 base_link laser_frame \
-  > $LOG_DIR/static_tf.log 2>&1 &
-TF_PID=$!
+  > $LOG_DIR/static_tf_laser_frame.log 2>&1 &
+TF_LASER_FRAME_PID=$!
+ros2 run tf2_ros static_transform_publisher 0 0 0.02 0 0 0 base_link laser \
+  > $LOG_DIR/static_tf_laser.log 2>&1 &
+TF_LASER_PID=$!
 
 sleep 1
 
@@ -122,7 +125,7 @@ cleanup() {
   echo ""
   echo "Stopping final navigation stack..."
   timeout 1 ros2 topic pub --once --wait-matching-subscriptions 0 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.0, y: 0.0, z: 0.0}, angular: {x: 0.0, y: 0.0, z: 0.0}}" || true
-  kill $LIDAR_PID $TF_PID $MOTOR_PID $ODOM_PID $MAP_PID $AMCL_PID $ASTAR_PID 2>/dev/null || true
+  kill $LIDAR_PID $TF_LASER_FRAME_PID $TF_LASER_PID $MOTOR_PID $ODOM_PID $MAP_PID $AMCL_PID $ASTAR_PID 2>/dev/null || true
   echo "Stopped."
 }
 
