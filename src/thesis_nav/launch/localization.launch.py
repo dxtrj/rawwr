@@ -3,7 +3,7 @@ from launch_ros.actions import Node
 
 
 def generate_launch_description():
-    map_file = '/home/thesis/thesis_ws/maps/real_hallway_map_v2.yaml'
+    map_file = '/home/thesis/thesis_ws/maps/rplidar_rf2o_hallway_map.yaml'
 
     map_server = Node(
         package='nav2_map_server',

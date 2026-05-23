@@ -10,6 +10,7 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
+        ('share/' + package_name + '/config', ['config/frame_routes.yaml']),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -24,21 +25,23 @@ setup(
     },
     entry_points={
         'console_scripts': [
-	  'simple_node = thesis_nav.simple_node:main',
-          # 'state_machine_node = thesis_nav.state_machine_node:main',
-          # 'master_autonomy_raspi = thesis_nav.master_autonomy_raspi:main',
-          # 'master_autonomy_easynav = thesis_nav.master_autonomy_easynav:main',
-          # 'master_autonomy_nav2 = thesis_nav.master_autonomy_nav2:main',
-          'actuator_uart_bridge_fixed = thesis_nav.actuator_uart_bridge_fixed:main',
+          # Current A* frame-stop navigation stack.
           'motor_uart_bridge_fixed = thesis_nav.motor_uart_bridge_fixed:main',
-          'master_autonomy_raspi_corrected_v2 = thesis_nav.master_autonomy_raspi_corrected_v2:main',
-          'wastebin_mqtt_bridge = thesis_nav.wastebin_mqtt_bridge:main',
           'motor_ticks_odom = thesis_nav.motor_ticks_odom:main',
-          # 'pid_route_node = thesis_nav.pid_route_node:main',
-          'coordinate_navigation_node = thesis_nav.coordinate_navigation_node:main',
-          'station_master_autonomy = thesis_nav.station_master_autonomy:main',
-          'scan_beam_filter = thesis_nav.scan_beam_filter:main',
-          'stop_goal_driver = thesis_nav.stop_goal_driver:main',
+          'astar_frame_navigator = thesis_nav.astar_frame_navigator:main',
+
+          # Optional helpers. Uncomment only when needed for testing.
+          # 'actuator_uart_bridge_fixed = thesis_nav.actuator_uart_bridge_fixed:main',
+          # 'wastebin_mqtt_bridge = thesis_nav.wastebin_mqtt_bridge:main',
+          # 'scan_beam_filter = thesis_nav.scan_beam_filter:main',
+          # 'rviz_goal_saver = thesis_nav.rviz_goal_saver:main',
+          # 'obstacle_cmd_vel_guard = thesis_nav.obstacle_cmd_vel_guard:main',
+          # 'lidar_virtual_bumper_guard = thesis_nav.lidar_virtual_bumper_guard:main',
+          # 'hybrid_lidar_bumper_guard = thesis_nav.hybrid_lidar_bumper_guard:main',
+          # 'wall_distance_debug = thesis_nav.wall_distance_debug:main',
+
+          # Old route/PID/master-autonomy nodes were moved to
+          # src/thesis_nav/not_used_for_astar to keep this package focused.
         ],
     },
 )

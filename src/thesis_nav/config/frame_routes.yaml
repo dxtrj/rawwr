@@ -1,0 +1,19 @@
+frame_start_to_station1:
+  - dock_stop
+  - wp_before_doorway
+  - wp_doorway_center
+  - wp_after_doorway
+  - wp_before_station1
+  - station1_bio_stop
+
+frame_station1_to_disposal:
+  - station1_bio_stop
+  - wp_before_station1
+  - wp_after_doorway
+  - wp_before_near_disposal
+  - wp_before_disposal
+  - disposal_stop
+
+frame_disposal_to_replacement:
+  - disposal_stop
+  - replacement_stop
