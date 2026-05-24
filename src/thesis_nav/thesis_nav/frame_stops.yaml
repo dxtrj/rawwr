@@ -38,7 +38,3 @@ replacement_stop:
   x: -0.1
   y: 0.529
   yaw_deg: 29.5
-station2_bio_stop:
-  x: 0.0
-  y: 0.0
-  yaw_deg: 0.0
