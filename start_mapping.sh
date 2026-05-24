@@ -63,14 +63,9 @@ RF2O_PID=$!
 sleep 3
 
 echo "5. Starting SLAM Toolbox (online async mapping)..."
-ros2 run slam_toolbox async_slam_toolbox_node \
-  --ros-args \
-  -p use_sim_time:=false \
-  -p odom_frame:=odom \
-  -p map_frame:=map \
-  -p base_frame:=base_link \
-  -p scan_topic:=/scan \
-  -p mode:=mapping \
+ros2 launch slam_toolbox online_async_launch.py \
+  use_sim_time:=false \
+  slam_params_file:=/home/thesis/thesis_ws/config/slam_params.yaml \
   > $LOG_DIR/slam.log 2>&1 &
 SLAM_PID=$!
 
