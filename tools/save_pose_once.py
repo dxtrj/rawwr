@@ -1,4 +1,17 @@
 #!/usr/bin/env python3
+"""
+Save the robot's current map pose as a named frame stop.
+
+Usage (nav stack must be running and robot localized first):
+    python3 tools/save_pose_once.py <stop_name>
+
+Example:
+    python3 tools/save_pose_once.py station1_bio_stop
+    python3 tools/save_pose_once.py dock_stop
+
+The pose is written directly to frame_stops.yaml, replacing the existing
+entry if the name already exists.
+"""
 
 import math
 import sys
@@ -10,7 +23,8 @@ from rclpy.node import Node
 import tf2_ros
 
 
-SAVE_FILE = Path.home() / "thesis_ws" / "maps" / "rplidar_rf2o_station_poses.yaml"
+FRAME_STOPS_FILE = Path(__file__).resolve().parents[1] / \
+    "src/thesis_nav/thesis_nav/frame_stops.yaml"
 
 
 def yaw_from_quaternion(qx, qy, qz, qw):
@@ -20,37 +34,36 @@ def yaw_from_quaternion(qx, qy, qz, qw):
 
 
 class PoseSaver(Node):
-    def __init__(self, pose_name):
+    def __init__(self, stop_name):
         super().__init__("save_pose_once")
-        self.pose_name = pose_name
+        self.stop_name = stop_name
         self.buffer = tf2_ros.Buffer()
         self.listener = tf2_ros.TransformListener(self.buffer, self)
 
     def save(self):
         deadline = time.time() + 5.0
+        last_error = None
 
         while rclpy.ok() and time.time() < deadline:
             rclpy.spin_once(self, timeout_sec=0.2)
             try:
-                tf = self.buffer.lookup_transform("map", "base_link", rclpy.time.Time())
+                tf = self.buffer.lookup_transform("odom", "base_link", rclpy.time.Time())
                 t = tf.transform.translation
                 q = tf.transform.rotation
 
                 yaw = yaw_from_quaternion(q.x, q.y, q.z, q.w)
                 yaw_deg = math.degrees(yaw)
 
-                SAVE_FILE.parent.mkdir(parents=True, exist_ok=True)
+                FRAME_STOPS_FILE.parent.mkdir(parents=True, exist_ok=True)
 
-                text = ""
-                if SAVE_FILE.exists():
-                    text = SAVE_FILE.read_text()
+                text = FRAME_STOPS_FILE.read_text() if FRAME_STOPS_FILE.exists() else ""
 
-                # Remove old entry with same name if it exists
+                # Remove existing entry with the same name
                 lines = text.splitlines()
                 new_lines = []
                 skip = False
                 for line in lines:
-                    if line.startswith(f"{self.pose_name}:"):
+                    if line.startswith(f"{self.stop_name}:"):
                         skip = True
                         continue
                     if skip and line and not line.startswith(" "):
@@ -58,42 +71,41 @@ class PoseSaver(Node):
                     if not skip:
                         new_lines.append(line)
 
-                entry = f"""
-{self.pose_name}:
-  x: {t.x:.4f}
-  y: {t.y:.4f}
-  yaw: {yaw:.4f}
-  yaw_deg: {yaw_deg:.2f}
-  qz: {q.z:.6f}
-  qw: {q.w:.6f}
-"""
+                entry = (
+                    f"{self.stop_name}:\n"
+                    f"  x: {t.x:.4f}\n"
+                    f"  y: {t.y:.4f}\n"
+                    f"  yaw_deg: {yaw_deg:.2f}\n"
+                )
 
-                final_text = "\n".join(new_lines).strip() + "\n" + entry
-                SAVE_FILE.write_text(final_text.strip() + "\n")
+                base = "\n".join(new_lines).strip()
+                FRAME_STOPS_FILE.write_text((base + "\n" + entry).lstrip())
 
-                print(f"Saved pose: {self.pose_name}")
-                print(f"x={t.x:.4f}, y={t.y:.4f}, yaw={yaw:.4f}, yaw_deg={yaw_deg:.2f}")
-                print(f"File: {SAVE_FILE}")
+                print(f"Saved: {self.stop_name}")
+                print(f"  x={t.x:.4f}  y={t.y:.4f}  yaw_deg={yaw_deg:.2f}")
+                print(f"  File: {FRAME_STOPS_FILE}")
                 return True
 
             except Exception as e:
                 last_error = e
 
-        print(f"Failed to save pose: {self.pose_name}")
-        print("Could not read transform map → base_link.")
-        print(f"Last error: {last_error}")
+        print(f"ERROR: Could not read map -> base_link transform for '{self.stop_name}'.")
+        print("Make sure the nav stack is running and RF2O is publishing (ros2 topic hz /odom_rf2o).")
+        if last_error:
+            print(f"Last error: {last_error}")
         return False
 
 
 def main():
     if len(sys.argv) < 2:
-        print("Usage: python3 save_pose_once.py POSE_NAME")
+        print("Usage: python3 tools/save_pose_once.py STOP_NAME")
+        print("Example: python3 tools/save_pose_once.py station1_bio_stop")
         sys.exit(1)
 
-    pose_name = sys.argv[1]
+    stop_name = sys.argv[1]
 
     rclpy.init()
-    node = PoseSaver(pose_name)
+    node = PoseSaver(stop_name)
     ok = node.save()
     node.destroy_node()
     rclpy.shutdown()

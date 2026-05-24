@@ -37,7 +37,7 @@ setup(
           # 'rviz_goal_saver = thesis_nav.rviz_goal_saver:main',
           # 'obstacle_cmd_vel_guard = thesis_nav.obstacle_cmd_vel_guard:main',
           # 'lidar_virtual_bumper_guard = thesis_nav.lidar_virtual_bumper_guard:main',
-          # 'hybrid_lidar_bumper_guard = thesis_nav.hybrid_lidar_bumper_guard:main',
+          'hybrid_lidar_bumper_guard = thesis_nav.hybrid_lidar_bumper_guard:main',
           # 'wall_distance_debug = thesis_nav.wall_distance_debug:main',
 
           # Old route/PID/master-autonomy nodes were moved to

@@ -31,23 +31,31 @@ def generate_launch_description():
 
             'robot_model_type': 'nav2_amcl::OmniMotionModel',
 
-            'min_particles': 500,
-            'max_particles': 2000,
+            # More particles for robust re-localization in long corridors
+            'min_particles': 1000,
+            'max_particles': 5000,
 
+            'laser_model_type': 'likelihood_field',
             'laser_min_range': 0.10,
             'laser_max_range': 12.0,
-            'max_beams': 60,
+            'max_beams': 180,  # more beams = better scan matching
+            'sigma_hit': 0.2,
+            'z_hit': 0.5,
+            'z_rand': 0.5,
 
-            'alpha1': 0.2,
-            'alpha2': 0.2,
-            'alpha3': 0.2,
-            'alpha4': 0.2,
-            'alpha5': 0.2,
+            # Higher alphas = more motion uncertainty spread for mecanum wheels.
+            # Mecanum robots slip sideways on smooth floors so alpha5 is important.
+            'alpha1': 0.5,
+            'alpha2': 0.5,
+            'alpha3': 0.5,
+            'alpha4': 0.5,
+            'alpha5': 0.3,
 
-            'update_min_d': 0.10,
-            'update_min_a': 0.10,
+            # Update more frequently so AMCL corrects drift sooner
+            'update_min_d': 0.05,
+            'update_min_a': 0.05,
             'resample_interval': 1,
-            'transform_tolerance': 1.0,
+            'transform_tolerance': 0.5,
 
             'set_initial_pose': False
         }]

@@ -25,7 +25,7 @@ class MotorTicksOdom(Node):
         super().__init__('motor_ticks_odom')
 
         # Adjust these later based on your real robot.
-        self.declare_parameter('wheel_radius_m', 0.0325)
+        self.declare_parameter('wheel_radius_m', 0.0485)  # 97 mm diameter / 2
         self.declare_parameter('ticks_per_rev', 600.0)
         self.declare_parameter('track_width_m', 0.30)
 
@@ -187,6 +187,13 @@ class MotorTicksOdom(Node):
 
         odom.twist.twist.linear.x = self.last_vx
         odom.twist.twist.angular.z = self.last_vth
+
+        # Covariance diagonal: [x, y, z, roll, pitch, yaw], indices 0,7,14,21,28,35
+        odom.pose.covariance[0] = 0.10   # x (m^2)
+        odom.pose.covariance[7] = 0.10   # y (m^2)
+        odom.pose.covariance[35] = 0.20  # yaw (rad^2)
+        odom.twist.covariance[0] = 0.05  # vx
+        odom.twist.covariance[35] = 0.10 # vyaw
 
         self.odom_pub.publish(odom)
 

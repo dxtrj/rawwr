@@ -216,7 +216,7 @@ class AStarFrameNavigator(Node):
         self.declare_parameter("routes_file", "/home/thesis/thesis_ws/src/thesis_nav/config/frame_routes.yaml")
         self.declare_parameter("map_frame", "map")
         self.declare_parameter("base_frame", "base_link")
-        self.declare_parameter("cmd_vel_topic", "/cmd_vel")
+        self.declare_parameter("cmd_vel_topic", "/cmd_vel_raw")
         self.declare_parameter("inflation_radius_m", 0.28)
         self.declare_parameter("nearest_free_radius_m", 0.60)
         self.declare_parameter("waypoint_spacing_m", 0.35)

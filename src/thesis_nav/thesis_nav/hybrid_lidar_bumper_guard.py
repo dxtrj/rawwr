@@ -24,19 +24,19 @@ class HybridLidarBumperGuard(Node):
         # 0.0 if raw LiDAR front is already correct.
         self.declare_parameter('front_center_deg', 180.0)
 
-        # Physical sizes in meters
-        self.declare_parameter('hallway_width', 0.28)
-        self.declare_parameter('robot_width', 0.04)
+        # Physical sizes in meters — adjust robot_width to match your actual robot body
+        self.declare_parameter('hallway_width', 1.5)   # typical university corridor
+        self.declare_parameter('robot_width', 0.40)    # 40 cm body width
 
         # Front/path safety box
-        self.declare_parameter('front_stop_distance', 0.35)
-        self.declare_parameter('front_slow_distance', 0.50)
+        self.declare_parameter('front_stop_distance', 0.40)
+        self.declare_parameter('front_slow_distance', 0.70)
         self.declare_parameter('path_extra_margin', 0.06)
 
         # Side wall bumper
-        self.declare_parameter('side_lookahead', 0.50)
+        self.declare_parameter('side_lookahead', 0.80)
         self.declare_parameter('side_deadband', 0.025)
-        self.declare_parameter('side_emergency_distance', 0.07)
+        self.declare_parameter('side_emergency_distance', 0.12)
 
         # Your motor usable speeds
         self.declare_parameter('normal_linear', 0.80)
