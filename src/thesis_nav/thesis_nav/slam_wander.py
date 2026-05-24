@@ -38,7 +38,7 @@ class SlamWander(Node):
         self.fwd_speed   = self.get_parameter('forward_speed').value
         self.turn_speed  = self.get_parameter('turn_speed').value
 
-        self.pub = self.create_publisher(Twist, '/cmd_vel_raw', 10)
+        self.pub = self.create_publisher(Twist, '/cmd_vel', 10)
         self.create_subscription(LaserScan, '/scan', self._scan_cb, 10)
 
         self.blocked   = False
@@ -49,7 +49,7 @@ class SlamWander(Node):
 
         self.create_timer(0.1, self._control_loop)
         self.get_logger().info(
-            f'SLAM wander started  front_center={math.degrees(fc):.0f}°  '
+            f'SLAM wander started → /cmd_vel  front_center={math.degrees(fc):.0f}°  '
             f'stop_dist={self.stop_dist}m  fwd={self.fwd_speed}m/s'
         )
 
