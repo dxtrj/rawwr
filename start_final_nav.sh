@@ -40,11 +40,11 @@ LIDAR_PID=$!
 sleep 4
 
 echo "2. Starting static TF: base_link -> laser (180 deg - LiDAR is mounted backwards)..."
-ros2 run tf2_ros static_transform_publisher 0 0 0.02 3.14159 0 0 base_link laser \
+ros2 run tf2_ros static_transform_publisher 0 0 0.02 0 0 0 base_link laser \
   > $LOG_DIR/static_tf_laser.log 2>&1 &
 TF_LASER_PID=$!
 
-ros2 run tf2_ros static_transform_publisher 0 0 0.02 3.14159 0 0 base_link laser_frame \
+ros2 run tf2_ros static_transform_publisher 0 0 0.02 0 0 0 base_link laser_frame \
   > $LOG_DIR/static_tf_laser_frame.log 2>&1 &
 TF_LASER_FRAME_PID=$!
 

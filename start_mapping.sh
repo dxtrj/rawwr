@@ -38,11 +38,11 @@ LIDAR_PID=$!
 sleep 4
 
 echo "2. Starting static TF: base_link -> laser (180 deg - LiDAR mounted backwards)..."
-ros2 run tf2_ros static_transform_publisher 0 0 0.02 3.14159 0 0 base_link laser \
+ros2 run tf2_ros static_transform_publisher 0 0 0.02 0 0 0 base_link laser \
   > $LOG_DIR/static_tf_laser.log 2>&1 &
 TF_LASER_PID=$!
 
-ros2 run tf2_ros static_transform_publisher 0 0 0.02 3.14159 0 0 base_link laser_frame \
+ros2 run tf2_ros static_transform_publisher 0 0 0.02 0 0 0 base_link laser_frame \
   > $LOG_DIR/static_tf_laser_frame.log 2>&1 &
 TF_LASER_FRAME_PID=$!
 
@@ -71,24 +71,41 @@ SLAM_PID=$!
 
 sleep 3
 
+echo "6. Starting autonomous wander (LiDAR-based exploration)..."
+# front_center_deg=0  → LiDAR mounted forward  (TF rotation = 0)
+# front_center_deg=180 → LiDAR mounted backward (TF rotation = 3.14159)
+ros2 run thesis_nav slam_wander \
+  --ros-args \
+  -p front_center_deg:=0.0 \
+  -p stop_distance:=0.55 \
+  -p forward_speed:=0.18 \
+  -p turn_speed:=0.45 \
+  > $LOG_DIR/slam_wander.log 2>&1 &
+WANDER_PID=$!
+
+sleep 1
+
 echo ""
 echo "=============================================="
-echo "MAPPING STACK STARTED"
+echo "AUTONOMOUS MAPPING STARTED"
 echo "=============================================="
+echo "The robot will explore automatically."
 echo "Map will be saved to: ${MAP_OUT}"
 echo ""
 echo "On your laptop:"
 echo "  1. Open RViz (Fixed Frame = map)"
 echo "  2. Add: Map(/map), LaserScan(/scan), TF"
-echo "  3. Drive the robot around the test environment manually"
-echo "     using cmd_vel to cover all areas you want mapped"
+echo "  3. Watch the map build as the robot wanders"
 echo ""
-echo "Drive the robot manually with:"
-echo "  ros2 run teleop_twist_keyboard teleop_twist_keyboard \\"
-echo "    --ros-args --remap cmd_vel:=/cmd_vel"
+echo "If the robot goes the wrong direction, flip front_center_deg:"
+echo "  front_center_deg=0   → LiDAR faces forward"
+echo "  front_center_deg=180 → LiDAR faces backward"
 echo ""
 echo "When done mapping, save the map (run in another terminal):"
 echo "  ros2 run nav2_map_server map_saver_cli -f ${MAP_OUT}"
+echo ""
+echo "Emergency stop:"
+echo "  ros2 topic pub --once /cmd_vel geometry_msgs/msg/Twist \"{}\""
 echo ""
 echo "Press CTRL+C to stop mapping."
 echo "=============================================="
@@ -96,7 +113,8 @@ echo "=============================================="
 cleanup() {
   echo ""
   echo "Stopping mapping stack..."
-  kill $LIDAR_PID $TF_LASER_PID $TF_LASER_FRAME_PID $MOTOR_PID $RF2O_PID $SLAM_PID 2>/dev/null || true
+  ros2 topic pub --once /cmd_vel geometry_msgs/msg/Twist "{}" 2>/dev/null || true
+  kill $LIDAR_PID $TF_LASER_PID $TF_LASER_FRAME_PID $MOTOR_PID $RF2O_PID $SLAM_PID $WANDER_PID 2>/dev/null || true
   echo "Stopped."
 }
 
