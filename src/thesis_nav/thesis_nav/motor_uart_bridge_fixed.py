@@ -33,6 +33,8 @@ class MotorUartBridge(Node):
         # cmd_vel scaling to ESP32 normalized range -1 to 1
         self.declare_parameter('max_linear_cmd', 1.0)
         self.declare_parameter('max_angular_cmd', 1.0)
+        # Minimum value the ESP32 motors respond to (deadband threshold)
+        self.declare_parameter('motor_deadband', 0.60)
 
         self.port = self.get_parameter('port').value
         self.baudrate = int(self.get_parameter('baudrate').value)
@@ -44,6 +46,7 @@ class MotorUartBridge(Node):
 
         self.max_linear_cmd = float(self.get_parameter('max_linear_cmd').value)
         self.max_angular_cmd = float(self.get_parameter('max_angular_cmd').value)
+        self.motor_deadband = float(self.get_parameter('motor_deadband').value)
 
         self.meters_per_tick = (2.0 * math.pi * self.wheel_radius_m) / self.ticks_per_rev
         self.rotation_radius_m = (self.wheel_base_m + self.track_width_m) / 2.0
@@ -100,6 +103,14 @@ class MotorUartBridge(Node):
     def clamp(self, value, lo, hi):
         return max(lo, min(hi, value))
 
+    def apply_deadband(self, value):
+        """Boost any non-zero command to at least motor_deadband so ESP32 responds."""
+        if abs(value) < 0.01:
+            return 0.0
+        if abs(value) < self.motor_deadband:
+            return math.copysign(self.motor_deadband, value)
+        return value
+
     def send_line(self, line):
         try:
             with self.lock:
@@ -110,9 +121,9 @@ class MotorUartBridge(Node):
             self.get_logger().error(f'Failed to write to motor UART: {e}')
 
     def cmd_vel_callback(self, msg):
-        x = self.clamp(msg.linear.x / self.max_linear_cmd, -1.0, 1.0)
-        y = self.clamp(msg.linear.y / self.max_linear_cmd, -1.0, 1.0)
-        w = self.clamp(msg.angular.z / self.max_angular_cmd, -1.0, 1.0)
+        x = self.apply_deadband(self.clamp(msg.linear.x / self.max_linear_cmd, -1.0, 1.0))
+        y = self.apply_deadband(self.clamp(msg.linear.y / self.max_linear_cmd, -1.0, 1.0))
+        w = self.apply_deadband(self.clamp(msg.angular.z / self.max_angular_cmd, -1.0, 1.0))
 
         self.last_vx = msg.linear.x
         self.last_vy = msg.linear.y
