@@ -25,6 +25,10 @@ pkill -f rf2o || true
 pkill -f slam_toolbox || true
 pkill -f motor_uart_bridge || true
 pkill -f static_transform_publisher || true
+pkill -f hybrid_lidar_bumper_guard || true
+pkill -f obstacle_cmd_vel_guard || true
+pkill -f lidar_virtual_bumper_guard || true
+pkill -f slam_wander || true
 
 sleep 2
 
@@ -113,8 +117,8 @@ echo "=============================================="
 cleanup() {
   echo ""
   echo "Stopping mapping stack..."
-  ros2 topic pub --once /cmd_vel geometry_msgs/msg/Twist "{}" 2>/dev/null || true
-  kill $LIDAR_PID $TF_LASER_PID $TF_LASER_FRAME_PID $MOTOR_PID $RF2O_PID $SLAM_PID $WANDER_PID 2>/dev/null || true
+  kill $WANDER_PID 2>/dev/null || true
+  kill $LIDAR_PID $TF_LASER_PID $TF_LASER_FRAME_PID $MOTOR_PID $RF2O_PID $SLAM_PID 2>/dev/null || true
   echo "Stopped."
 }
 

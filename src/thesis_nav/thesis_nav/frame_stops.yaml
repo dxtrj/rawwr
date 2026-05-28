@@ -1,40 +1,20 @@
+approach_station1_bio:
+  x: -1.2146
+  y: -0.4750
+  yaw_deg: -175.83
 dock_stop:
-  x: 0.0
-  y: 0.0
-  yaw_deg: 0.0
-wp_before_doorway:
-  x: -0.319
-  y: 0.018
-  yaw_deg: 179.8
-wp_doorway_center:
-  x: -0.959
-  y: 2.82
-  yaw_deg: 90.5
-wp_after_doorway:
-  x: -1.0
-  y: 4.035
-  yaw_deg: -177.9
-wp_before_station1:
-  x: -3.9
-  y: 4.238
-  yaw_deg: -89.2
-station1_bio_stop:
-  x: 3.948
-  y: -3.659
-  yaw_deg: 98.9
-wp_before_disposal:
-  x: -0.94
-  y: -4.8
-  yaw_deg: -175.4
-wp_before_near_disposal:
-  x: -1.757
-  y: -2.301
-  yaw_deg: 99.6
-disposal_stop:
-  x: -0.599
-  y: -1.461
-  yaw_deg: 13.4
-replacement_stop:
-  x: -0.1
-  y: 0.529
-  yaw_deg: 29.5
+  x: 0.0045
+  y: 0.0040
+  yaw_deg: 0.10
+approach_station2_bio:
+  x: -1.2984
+  y: 0.6253
+  yaw_deg: -176.08
+approach_disposal:
+  x: 0.6515
+  y: -0.7152
+  yaw_deg: 4.96
+approach_replacement:
+  x: 0.6317
+  y: 0.7908
+  yaw_deg: 3.13

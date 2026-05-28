@@ -22,7 +22,7 @@ class ActuatorUARTBridge(Node):
     def __init__(self):
         super().__init__('actuator_uart_bridge')
 
-        self.declare_parameter('port', '/dev/ttyUSB1')
+        self.declare_parameter('port', '/dev/ttyAMA2')
         self.declare_parameter('baudrate', 115200)
         self.declare_parameter('read_period_sec', 0.02)
         self.declare_parameter('reconnect_period_sec', 2.0)
@@ -38,15 +38,15 @@ class ActuatorUARTBridge(Node):
 
         self.actuator_cmd_sub = self.create_subscription(
             String,
-            '/actuator_command',
+            '/actuator/command',
             self.actuator_command_callback,
             10
         )
 
-        self.actuator_status_pub = self.create_publisher(String, '/actuator_status', 10)
-        self.actuator_raw_pub = self.create_publisher(String, '/actuator_raw_line', 10)
-        self.actuator_dock_state_pub = self.create_publisher(String, '/actuator_dock_state', 10)
-        self.frame_limit_switch_pub = self.create_publisher(Bool, '/frame_limit_switch', 10)
+        self.actuator_status_pub = self.create_publisher(String, '/actuator/status', 10)
+        self.actuator_raw_pub = self.create_publisher(String, '/actuator/raw_line', 10)
+        self.actuator_dock_state_pub = self.create_publisher(String, '/actuator/dock_state', 10)
+        self.frame_limit_switch_pub = self.create_publisher(Bool, '/actuator/limit_switch', 10)
 
         self.ser: Optional['serial.Serial'] = None
         self.last_connect_attempt = 0.0
@@ -169,6 +169,10 @@ class ActuatorUARTBridge(Node):
         self.actuator_raw_pub.publish(raw_msg)
 
         normalized = line.strip()
+
+        # ESP32 echoes every received command as "RX:<cmd>" — ignore these
+        if normalized.startswith('RX:'):
+            return
 
         # Main actuator mission statuses
         if normalized in {

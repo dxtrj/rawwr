@@ -1,19 +1,61 @@
-frame_start_to_station1:
+# School room routes
+
+# Test single stop
+test_route:
   - dock_stop
-  - wp_before_doorway
-  - wp_doorway_center
-  - wp_after_doorway
-  - wp_before_station1
-  - station1_bio_stop
+  - approach_station1_bio
 
-frame_station1_to_disposal:
-  - station1_bio_stop
-  - wp_before_station1
-  - wp_after_doorway
-  - wp_before_near_disposal
-  - wp_before_disposal
-  - disposal_stop
+# Dock to each station
+school_to_station1:
+  - dock_stop
+  - approach_station1_bio
 
-frame_disposal_to_replacement:
-  - disposal_stop
-  - replacement_stop
+school_to_station2:
+  - dock_stop
+  - approach_station2_bio
+
+# Station to disposal (after picking up full bin)
+school_station1_to_disposal:
+  - approach_station1_bio
+  - approach_disposal
+
+school_station2_to_disposal:
+  - approach_station2_bio
+  - approach_disposal
+
+# Disposal to replacement bin
+school_to_replacement:
+  - approach_disposal
+  - approach_replacement
+
+# Replacement back to stations (after picking up empty bin)
+school_replacement_to_station1:
+  - approach_replacement
+  - approach_station1_bio
+
+school_replacement_to_station2:
+  - approach_replacement
+  - approach_station2_bio
+
+# Return to dock
+school_to_dock:
+  - approach_station1_bio
+  - dock_stop
+
+# Full cycle for station 1
+school_full_cycle_station1:
+  - dock_stop
+  - approach_station1_bio
+  - approach_disposal
+  - approach_replacement
+  - approach_station1_bio
+  - dock_stop
+
+# Full cycle for station 2
+school_full_cycle_station2:
+  - dock_stop
+  - approach_station2_bio
+  - approach_disposal
+  - approach_replacement
+  - approach_station2_bio
+  - dock_stop

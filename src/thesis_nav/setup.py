@@ -12,6 +12,9 @@ setup(
         ('share/' + package_name, ['package.xml']),
         ('share/' + package_name + '/config', ['config/frame_routes.yaml']),
     ],
+    package_data={
+        'thesis_nav': ['*.yaml'],
+    },
     install_requires=['setuptools'],
     zip_safe=True,
     maintainer='thesis',
@@ -30,7 +33,10 @@ setup(
           'motor_ticks_odom = thesis_nav.motor_ticks_odom:main',
           'astar_frame_navigator = thesis_nav.astar_frame_navigator:main',
 
-          # Optional helpers. Uncomment only when needed for testing.
+          'actuator_uart_bridge_fixed = thesis_nav.actuator_uart_bridge_fixed:main',
+          'mission_node = thesis_nav.mission_node:main',
+          'apriltag_node = thesis_nav.apriltag_node:main',
+          'apriltag_approach_node = thesis_nav.apriltag_approach_node:main',
           # 'actuator_uart_bridge_fixed = thesis_nav.actuator_uart_bridge_fixed:main',
           # 'wastebin_mqtt_bridge = thesis_nav.wastebin_mqtt_bridge:main',
           # 'scan_beam_filter = thesis_nav.scan_beam_filter:main',

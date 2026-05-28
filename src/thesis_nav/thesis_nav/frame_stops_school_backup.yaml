@@ -1,0 +1,20 @@
+dock_stop:
+  x: -0.0003
+  y: -0.0029
+  yaw_deg: 0.10
+approach_station1_bio:
+  x: -1.3745
+  y: -0.5458
+  yaw_deg: 175.39
+approach_station2_bio:
+  x: -1.1712
+  y: 0.8555
+  yaw_deg: 175.35
+approach_replacement:
+  x: 0.1295
+  y: 0.7467
+  yaw_deg: 2.44
+approach_disposal:
+  x: 0.2905
+  y: -0.7763
+  yaw_deg: -1.09

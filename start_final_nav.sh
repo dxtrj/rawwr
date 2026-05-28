@@ -66,7 +66,7 @@ sleep 3
 
 echo "5. Starting map server..."
 ros2 run nav2_map_server map_server --ros-args \
-  -p yaml_filename:=/home/thesis/thesis_ws/maps/rplidar_rf2o_hallway_map.yaml \
+  -p yaml_filename:=/home/thesis/thesis_ws/maps/school_map_backup.yaml \
   > $LOG_DIR/map_server.log 2>&1 &
 MAP_PID=$!
 
@@ -88,33 +88,17 @@ ros2 lifecycle set /map_server activate || true
 sleep 2
 
 echo "6. Starting static TF: map -> odom (fixed 180 deg offset)..."
-ros2 run tf2_ros static_transform_publisher 0 0 0 3.14159 0 0 map odom \
+ros2 run tf2_ros static_transform_publisher 0 0 0 0 0 0 map odom \
   > $LOG_DIR/static_tf_map_odom.log 2>&1 &
 TF_MAP_ODOM_PID=$!
 
 sleep 1
 
-echo "7. Starting LiDAR bumper guard..."
-# Sits between A* navigator (/cmd_vel_raw) and motor bridge (/cmd_vel).
-# Stops the robot if a person or object appears in the path at runtime.
-ros2 run thesis_nav hybrid_lidar_bumper_guard \
-  --ros-args \
-  -p robot_width:=0.40 \
-  -p hallway_width:=1.5 \
-  -p front_center_deg:=180.0 \
-  -p front_stop_distance:=0.40 \
-  -p front_slow_distance:=0.70 \
-  -p side_emergency_distance:=0.12 \
-  -p side_lookahead:=0.80 \
-  > $LOG_DIR/bumper_guard.log 2>&1 &
-BUMPER_PID=$!
-
-sleep 1
-
-echo "8. Starting A* frame-stop navigator (odom frame)..."
+echo "7. Starting A* frame-stop navigator (odom frame)..."
 ros2 run thesis_nav astar_frame_navigator \
   --ros-args \
-  -p map_frame:=odom \
+  -p map_frame:=map \
+  -p map_yaml:=/home/thesis/thesis_ws/maps/school_map_backup.yaml \
   > $LOG_DIR/astar_frame_navigator.log 2>&1 &
 ASTAR_PID=$!
 
@@ -154,7 +138,7 @@ cleanup() {
   timeout 1 ros2 topic pub --once --wait-matching-subscriptions 0 /cmd_vel geometry_msgs/msg/Twist \
     "{linear: {x: 0.0, y: 0.0, z: 0.0}, angular: {x: 0.0, y: 0.0, z: 0.0}}" || true
   kill $LIDAR_PID $TF_LASER_PID $TF_LASER_FRAME_PID $MOTOR_PID $RF2O_PID \
-       $MAP_PID $TF_MAP_ODOM_PID $BUMPER_PID $ASTAR_PID 2>/dev/null || true
+       $MAP_PID $TF_MAP_ODOM_PID $ASTAR_PID 2>/dev/null || true
   echo "Stopped."
 }
 

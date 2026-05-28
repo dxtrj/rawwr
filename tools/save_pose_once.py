@@ -47,7 +47,7 @@ class PoseSaver(Node):
         while rclpy.ok() and time.time() < deadline:
             rclpy.spin_once(self, timeout_sec=0.2)
             try:
-                tf = self.buffer.lookup_transform("odom", "base_link", rclpy.time.Time())
+                tf = self.buffer.lookup_transform("map", "base_link", rclpy.time.Time())
                 t = tf.transform.translation
                 q = tf.transform.rotation
 
@@ -90,7 +90,7 @@ class PoseSaver(Node):
                 last_error = e
 
         print(f"ERROR: Could not read map -> base_link transform for '{self.stop_name}'.")
-        print("Make sure the nav stack is running and RF2O is publishing (ros2 topic hz /odom_rf2o).")
+        print("Make sure SLAM or AMCL is running and providing the map frame.")
         if last_error:
             print(f"Last error: {last_error}")
         return False

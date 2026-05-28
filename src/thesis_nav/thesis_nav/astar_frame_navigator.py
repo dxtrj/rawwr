@@ -216,15 +216,15 @@ class AStarFrameNavigator(Node):
         self.declare_parameter("routes_file", "/home/thesis/thesis_ws/src/thesis_nav/config/frame_routes.yaml")
         self.declare_parameter("map_frame", "map")
         self.declare_parameter("base_frame", "base_link")
-        self.declare_parameter("cmd_vel_topic", "/cmd_vel_raw")
+        self.declare_parameter("cmd_vel_topic", "/cmd_vel")
         self.declare_parameter("inflation_radius_m", 0.28)
         self.declare_parameter("nearest_free_radius_m", 0.60)
         self.declare_parameter("waypoint_spacing_m", 0.35)
         self.declare_parameter("pos_tolerance", 0.18)
         self.declare_parameter("yaw_tolerance_deg", 10.0)
         self.declare_parameter("heading_tolerance_deg", 14.0)
-        self.declare_parameter("max_linear", 0.15)
-        self.declare_parameter("max_angular", 0.35)
+        self.declare_parameter("max_linear", 0.65)
+        self.declare_parameter("max_angular", 0.65)
         self.declare_parameter("k_linear", 0.45)
         self.declare_parameter("k_angular", 1.2)
 
@@ -398,7 +398,6 @@ class AStarFrameNavigator(Node):
 
     def control_loop(self):
         if self.state == "IDLE":
-            self.publish_stop()
             return
 
         pose = self.get_robot_pose()
@@ -429,11 +428,9 @@ class AStarFrameNavigator(Node):
                 self.publish_stop()
                 return
 
-            if abs(heading_error) > self.heading_tolerance:
-                cmd.angular.z = clamp(self.k_angular * heading_error, -self.max_angular, self.max_angular)
-            else:
-                cmd.linear.x = clamp(self.k_linear * distance, 0.06, self.max_linear)
-                cmd.angular.z = clamp(self.k_angular * heading_error, -self.max_angular, self.max_angular)
+            heading_factor = max(0.3, 1.0 - abs(heading_error) / math.pi)
+            cmd.linear.x = clamp(self.k_linear * distance * heading_factor, self.max_linear * 0.8, self.max_linear)
+            cmd.angular.z = clamp(self.k_angular * heading_error, -self.max_angular, self.max_angular)
 
             self.cmd_pub.publish(cmd)
 
