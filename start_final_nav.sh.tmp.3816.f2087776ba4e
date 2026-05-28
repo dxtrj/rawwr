@@ -1,0 +1,160 @@
+#!/bin/bash
+
+set -e
+
+cd /home/thesis/thesis_ws
+
+source /opt/ros/jazzy/setup.bash
+source /home/thesis/thesis_ws/install/setup.bash
+
+export ROS_DOMAIN_ID=7
+export ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET
+unset ROS_LOCALHOST_ONLY
+
+LOG_DIR=/home/thesis/thesis_ws/final_logs
+mkdir -p $LOG_DIR
+
+echo "Stopping old nodes..."
+sudo systemctl stop thesis_robot.service 2>/dev/null || true
+
+pkill -f sllidar || true
+pkill -f rplidar || true
+pkill -f rf2o || true
+pkill -f amcl || true
+pkill -f map_server || true
+pkill -f lifecycle_manager || true
+pkill -f astar_frame_navigator || true
+pkill -f motor_uart_bridge || true
+pkill -f hybrid_lidar_bumper_guard || true
+pkill -f static_transform_publisher || true
+
+sleep 2
+
+echo "Starting final navigation stack..."
+
+# ── 1. LiDAR ─────────────────────────────────────────────────────────────────
+echo "1. Starting RPLIDAR A3..."
+ros2 launch sllidar_ros2 sllidar_a3_launch.py \
+  > $LOG_DIR/lidar.log 2>&1 &
+LIDAR_PID=$!
+
+sleep 4
+
+# ── 2. Static TF: base_link → laser (3.14159 yaw = LiDAR mounted backwards) ──
+echo "2. Starting static TF base_link -> laser (LiDAR backwards, 180 deg)..."
+ros2 run tf2_ros static_transform_publisher 0 0 0.02 3.14159 0 0 base_link laser \
+  > $LOG_DIR/static_tf_laser.log 2>&1 &
+TF_LASER_PID=$!
+ros2 run tf2_ros static_transform_publisher 0 0 0.02 3.14159 0 0 base_link laser_frame \
+  > $LOG_DIR/static_tf_laser_frame.log 2>&1 &
+TF_LASER_FRAME_PID=$!
+
+sleep 1
+
+# ── 3. Motor UART bridge ──────────────────────────────────────────────────────
+echo "3. Starting motor UART bridge..."
+ros2 run thesis_nav motor_uart_bridge_fixed --ros-args -p port:=/dev/ttyAMA0 \
+  > $LOG_DIR/motor_bridge.log 2>&1 &
+MOTOR_PID=$!
+
+sleep 2
+
+# ── 4. RF2O laser odometry (odom -> base_link) ───────────────────────────────
+echo "4. Starting RF2O laser odometry..."
+ros2 launch rf2o_laser_odometry rf2o_laser_odometry.launch.py \
+  > $LOG_DIR/rf2o.log 2>&1 &
+RF2O_PID=$!
+
+sleep 3
+
+# ── 5. Map server ─────────────────────────────────────────────────────────────
+echo "5. Starting map server..."
+ros2 run nav2_map_server map_server --ros-args \
+  -p yaml_filename:=/home/thesis/thesis_ws/maps/rplidar_rf2o_hallway_map.yaml \
+  > $LOG_DIR/map_server.log 2>&1 &
+MAP_PID=$!
+
+sleep 4
+
+echo "   Activating map server..."
+ros2 lifecycle set /map_server configure || true
+sleep 1
+ros2 lifecycle set /map_server activate || true
+
+sleep 2
+
+# ── 6. Static TF: map → odom (fixed 180 deg — matches how map was built) ─────
+echo "6. Starting static TF map -> odom (180 deg)..."
+ros2 run tf2_ros static_transform_publisher 0 0 0 3.14159 0 0 map odom \
+  > $LOG_DIR/static_tf_map_odom.log 2>&1 &
+TF_MAP_ODOM_PID=$!
+
+sleep 1
+
+# ── 7. LiDAR bumper guard ─────────────────────────────────────────────────────
+echo "7. Starting LiDAR bumper guard..."
+# front_center_deg=180 because LiDAR is mounted backwards
+ros2 run thesis_nav hybrid_lidar_bumper_guard \
+  --ros-args \
+  -p front_center_deg:=180.0 \
+  -p robot_width:=0.40 \
+  -p hallway_width:=1.5 \
+  -p front_stop_distance:=0.40 \
+  -p front_slow_distance:=0.70 \
+  -p side_emergency_distance:=0.12 \
+  -p side_lookahead:=0.80 \
+  > $LOG_DIR/bumper_guard.log 2>&1 &
+BUMPER_PID=$!
+
+sleep 1
+
+# ── 8. A* frame-stop navigator ────────────────────────────────────────────────
+echo "8. Starting A* frame-stop navigator..."
+# map_frame=odom: robot pose is read from RF2O odom frame (matches saved coordinates)
+ros2 run thesis_nav astar_frame_navigator \
+  --ros-args \
+  -p map_frame:=odom \
+  > $LOG_DIR/astar_frame_navigator.log 2>&1 &
+ASTAR_PID=$!
+
+echo ""
+echo "=============================================="
+echo "FINAL NAVIGATION STACK STARTED"
+echo "=============================================="
+echo "Logs are in: $LOG_DIR"
+echo ""
+echo "Check topics:"
+echo "  ros2 topic list"
+echo "  ros2 topic hz /scan"
+echo "  ros2 topic echo /astar_frame_status"
+echo "  ros2 topic echo /hybrid_bumper_debug"
+echo ""
+echo "Next steps:"
+echo "  1. Open RViz on laptop (Fixed Frame = map)"
+echo "  2. Verify laser scan overlaps the map correctly"
+echo "  3. Send a test route:"
+echo "     ros2 topic pub --once /astar_frame_goal std_msgs/msg/String \"{data: 'dock_stop:wp_before_doorway'}\""
+echo ""
+echo "Re-record a frame stop (robot must be stationary at the location):"
+echo "  python3 tools/save_pose_once.py station1_bio_stop"
+echo ""
+echo "Emergency stop:"
+echo "  ros2 topic pub --once /cmd_vel geometry_msgs/msg/Twist \"{}\""
+echo "  ros2 topic pub --once /cmd_vel_raw geometry_msgs/msg/Twist \"{}\""
+echo ""
+echo "Press CTRL+C to stop all nodes."
+echo "=============================================="
+
+cleanup() {
+  echo ""
+  echo "Stopping navigation stack..."
+  timeout 1 ros2 topic pub --once --wait-matching-subscriptions 0 /cmd_vel geometry_msgs/msg/Twist \
+    "{linear: {x: 0.0, y: 0.0, z: 0.0}, angular: {x: 0.0, y: 0.0, z: 0.0}}" || true
+  kill $LIDAR_PID $TF_LASER_PID $TF_LASER_FRAME_PID $MOTOR_PID $RF2O_PID \
+       $MAP_PID $TF_MAP_ODOM_PID $BUMPER_PID $ASTAR_PID 2>/dev/null || true
+  echo "Stopped."
+}
+
+trap cleanup INT
+
+wait
