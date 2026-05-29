@@ -1,0 +1,2075 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAWI — Robot Dashboard</title>
+<style>
+/* ── Reset ─────────────────────────────────────────────────────────────────── */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0e1117; --surface:#161b27; --border:#2a3550;
+  --accent:#3b82f6; --green:#22c55e; --yellow:#f59e0b;
+  --red:#ef4444; --cyan:#06b6d4; --purple:#8b5cf6;
+  --text:#e2e8f0; --muted:#64748b; --sidebar:310px;
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+  font-family:'Segoe UI',system-ui,sans-serif;font-size:13px}
+
+/* ── Layout ─────────────────────────────────────────────────────────────────── */
+#app{display:flex;flex-direction:column;height:100vh}
+header{height:44px;flex-shrink:0;background:var(--surface);
+  border-bottom:1px solid var(--border);display:flex;align-items:center;
+  gap:8px;padding:0 12px}
+header h1{font-size:.85rem;font-weight:700;color:var(--cyan);
+  letter-spacing:.06em;white-space:nowrap;margin-right:4px}
+#hconn{display:flex;align-items:center;gap:5px;font-size:.72rem}
+#hconn-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);
+  transition:background .3s;flex-shrink:0}
+#hconn-dot.ok{background:var(--green);box-shadow:0 0 5px var(--green)}
+#hconn-dot.err{background:var(--red)}
+#hpose{margin-left:auto;font-size:.7rem;color:var(--accent);
+  font-family:'Consolas',monospace;white-space:nowrap}
+#btn-edit-stn{padding:4px 10px;background:#0f2a1a;border:1px solid #22c55e44;
+  border-radius:5px;color:var(--green);font-size:.72rem;cursor:pointer;
+  white-space:nowrap;transition:all .15s}
+#btn-edit-stn.active{background:#14532d;border-color:var(--green);
+  box-shadow:0 0 8px rgba(34,197,94,.3)}
+#btn-edit-stn:hover{background:#166534}
+#btn-hstop{padding:4px 12px;background:#450a0a;border:1px solid var(--red);
+  border-radius:5px;color:#fff;font-size:.72rem;font-weight:700;
+  cursor:pointer;letter-spacing:.05em;transition:background .1s}
+#btn-hstop:hover{background:#7f1d1d}
+.body{display:flex;flex:1;min-height:0}
+
+/* ── Map ─────────────────────────────────────────────────────────────────────── */
+#map-wrap{flex:1;position:relative;background:#090c14;overflow:hidden;
+  cursor:crosshair;min-width:0}
+#map-canvas,#ov-canvas{position:absolute;top:0;left:0}
+#ov-canvas{pointer-events:none}
+#map-msg{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  color:var(--muted);font-size:.85rem;pointer-events:none;text-align:center}
+#map-hint{position:absolute;bottom:8px;left:10px;font-size:.65rem;
+  color:#334;pointer-events:none}
+#zoom-btns{position:absolute;top:10px;right:10px;display:flex;
+  flex-direction:column;gap:4px;z-index:10}
+.zoom-btn{width:28px;height:28px;background:var(--surface);
+  border:1px solid var(--border);border-radius:4px;color:var(--text);
+  font-size:1rem;cursor:pointer;display:flex;align-items:center;
+  justify-content:center;transition:background .15s}
+.zoom-btn:hover{background:var(--border)}
+#edit-badge{position:absolute;top:10px;left:10px;background:#14532dee;
+  border:1px solid var(--green);border-radius:5px;padding:4px 10px;
+  color:var(--green);font-size:.72rem;font-weight:700;letter-spacing:.05em;
+  pointer-events:none;display:none}
+#edit-badge.show{display:block}
+#goal-panel{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);
+  background:#0b1220ee;border:1px solid var(--border);border-radius:8px;
+  padding:10px 14px;z-index:20;display:none;box-shadow:0 4px 16px #000a;
+  min-width:300px}
+#goal-panel.show{display:block}
+#goal-panel .gp-row{display:flex;align-items:center;gap:8px;margin-top:8px}
+#goal-panel .gp-rotbtn{width:34px;height:30px;background:var(--surface);
+  border:1px solid var(--border);border-radius:5px;color:var(--text);
+  font-size:1rem;cursor:pointer}
+#goal-panel .gp-rotbtn:hover{background:var(--border)}
+#goal-panel input[type=range]{flex:1}
+#gp-go{flex:1;background:var(--green,#22c55e);border:none;border-radius:5px;
+  color:#04210f;font-weight:700;padding:7px;cursor:pointer}
+#gp-cancel{background:var(--surface);border:1px solid var(--border);
+  border-radius:5px;color:var(--text);padding:7px 12px;cursor:pointer}
+
+/* ── Sidebar ─────────────────────────────────────────────────────────────────── */
+#sidebar{width:var(--sidebar);flex-shrink:0;background:var(--surface);
+  border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+
+/* Tab bar */
+#tab-bar{display:flex;border-bottom:1px solid var(--border);flex-shrink:0;
+  background:#0e1117}
+.tab-btn{flex:1;padding:8px 4px;background:transparent;border:none;
+  color:var(--muted);font-size:.72rem;cursor:pointer;letter-spacing:.04em;
+  border-bottom:2px solid transparent;transition:all .15s;text-transform:uppercase}
+.tab-btn.active{color:var(--text);border-bottom-color:var(--accent)}
+.tab-btn:hover:not(.active){color:var(--text);background:#1a2035}
+
+/* Tab panels */
+.tab-panel{display:none;flex:1;overflow-y:auto;padding:8px}
+.tab-panel.active{display:flex;flex-direction:column}
+.tab-panel::-webkit-scrollbar{width:4px}
+.tab-panel::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+/* Cards */
+.card{background:var(--bg);border:1px solid var(--border);border-radius:8px;
+  padding:10px 12px;margin-bottom:8px;flex-shrink:0}
+.card-title{font-size:.6rem;text-transform:uppercase;letter-spacing:.1em;
+  color:var(--accent);margin-bottom:8px;border-bottom:1px solid var(--border);
+  padding-bottom:5px}
+
+/* Status rows */
+.srow{display:flex;justify-content:space-between;align-items:center;
+  padding:2px 0;font-size:.8rem}
+.slbl{color:var(--muted)}
+.sval{font-family:'Consolas',monospace;font-weight:600}
+.ok{color:var(--green)} .warn{color:var(--yellow)} .err{color:var(--red)}
+.dim{color:var(--muted)} .info{color:var(--cyan)}
+
+/* Node status grid */
+.node-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;margin-top:4px}
+.node-item{display:flex;align-items:center;gap:5px;font-size:.75rem;
+  padding:3px 6px;background:#0a0f1a;border-radius:4px;border:1px solid var(--border)}
+.node-dot{width:7px;height:7px;border-radius:50%;background:var(--muted);flex-shrink:0}
+.node-dot.on{background:var(--green);box-shadow:0 0 4px var(--green)}
+.node-dot.off{background:#444}
+
+/* System action buttons */
+.sys-btn{width:100%;padding:8px 10px;margin-bottom:5px;
+  background:#0f172a;border:1px solid var(--border);border-radius:6px;
+  color:#94a3b8;font-size:.78rem;cursor:pointer;text-align:left;
+  display:flex;align-items:center;gap:6px;transition:all .15s}
+.sys-btn:hover{background:#1e3a5f;color:var(--text);border-color:var(--accent)}
+.sys-btn:disabled{opacity:.4;cursor:not-allowed;pointer-events:none}
+.sys-btn.danger{border-color:#ef444433;color:#fca5a5}
+.sys-btn.danger:hover{background:#450a0a;border-color:var(--red)}
+.sys-btn .bi{width:16px;text-align:center;flex-shrink:0}
+
+/* Mode badge */
+.mode-badge{text-align:center;font-size:.7rem;padding:4px 8px;border-radius:12px;
+  font-weight:700;letter-spacing:.06em;border:1px solid;margin-bottom:6px}
+.mode-stopped{background:#1a0a0a;border-color:#ef444433;color:var(--muted)}
+.mode-mapping{background:#0f2d1a;border-color:var(--green);color:var(--green)}
+.mode-localization{background:#0c2a4a;border-color:var(--accent);color:var(--accent)}
+.mode-starting{background:#1a1600;border-color:var(--yellow);color:var(--yellow)}
+
+/* Log viewer */
+#log-box{background:#060a12;border:1px solid var(--border);border-radius:5px;
+  padding:6px 8px;font-size:.65rem;font-family:'Consolas',monospace;
+  color:#64748b;height:110px;overflow-y:auto;line-height:1.5;flex-shrink:0}
+#log-box::-webkit-scrollbar{width:3px}
+#log-box::-webkit-scrollbar-thumb{background:var(--border)}
+#log-box .log-ok{color:#22c55e88}
+#log-box .log-err{color:#ef444488}
+
+/* Map list */
+.map-item{display:flex;align-items:center;gap:6px;padding:7px 8px;
+  background:#0a0f1a;border:1px solid var(--border);border-radius:6px;
+  margin-bottom:4px;cursor:default}
+.map-item:hover{border-color:#3b82f640}
+.map-item.active-map{border-color:var(--accent);background:#0c2a4a22}
+.map-name{flex:1;font-size:.78rem;font-weight:600;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.map-badges{display:flex;gap:3px;flex-shrink:0}
+.badge{font-size:.55rem;padding:1px 4px;border-radius:3px;font-weight:700;
+  letter-spacing:.04em}
+.badge-yaml{background:#1e3a2a;color:#4ade80;border:1px solid #166534}
+.badge-pg{background:#1e2a3a;color:#60a5fa;border:1px solid #1d4ed8}
+.badge-stn{background:#2a1e3a;color:#c084fc;border:1px solid #7c3aed}
+.map-actions{display:flex;gap:3px;flex-shrink:0}
+.map-btn{padding:2px 7px;background:#0f172a;border:1px solid var(--border);
+  border-radius:4px;color:var(--muted);font-size:.65rem;cursor:pointer;
+  transition:all .12s}
+.map-btn:hover{background:#1e293b;color:var(--text)}
+.map-btn.danger:hover{background:#450a0a;color:#fca5a5;border-color:var(--red)}
+
+/* Station list (Go to panel) */
+.stn-btn{width:100%;padding:7px 10px;margin-bottom:4px;background:#0f172a;
+  border:1px solid var(--border);border-radius:6px;color:#94a3b8;
+  font-size:.78rem;cursor:pointer;text-align:left;display:flex;
+  align-items:center;gap:7px;transition:all .15s}
+.stn-btn:hover{background:#1e3a5f;color:var(--text);border-color:var(--accent)}
+.stn-btn.active{border-color:var(--accent);background:#1e40af;color:#fff}
+.stn-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.stn-tag{margin-left:auto;font-size:.6rem;color:var(--muted);font-family:monospace}
+
+/* D-pad */
+.dpad{display:grid;grid-template-columns:repeat(3,44px);
+  grid-template-rows:repeat(3,44px);gap:4px;margin:6px auto;width:fit-content}
+.dkey{display:flex;align-items:center;justify-content:center;
+  background:#0f172a;border:1px solid var(--border);border-radius:8px;
+  font-size:1.1rem;cursor:pointer;user-select:none;transition:all .12s;
+  color:var(--muted)}
+.dkey:hover{background:#1e293b;border-color:var(--accent);color:var(--text)}
+.dkey.pressed{background:var(--accent);border-color:#93c5fd;color:#fff;
+  box-shadow:0 0 10px rgba(59,130,246,.5)}
+.dkey.stop-btn{background:#1a0a0a;font-size:.75rem;color:var(--muted)}
+.dkey.stop-btn.pressed{background:var(--red);color:#fff}
+.speed-row{display:flex;align-items:center;gap:8px;margin-top:5px;
+  font-size:.75rem;color:var(--muted)}
+.speed-row label{width:56px;text-align:right;flex-shrink:0}
+.speed-row input[type=range]{flex:1;accent-color:var(--accent);height:4px}
+.speed-row .val{width:32px;color:var(--text);font-family:monospace}
+#vel-display{text-align:center;font-size:.7rem;color:var(--muted);
+  margin-top:5px;min-height:14px;font-family:monospace}
+
+/* Display toggles */
+.tog-row{display:flex;justify-content:space-between;align-items:center;
+  padding:3px 0;font-size:.8rem;color:var(--muted)}
+.tog{width:34px;height:18px;background:#222;border:1px solid var(--border);
+  border-radius:9px;position:relative;cursor:pointer;transition:background .2s;
+  flex-shrink:0}
+.tog.on{background:#1d4ed8;border-color:var(--accent)}
+.tog::after{content:'';position:absolute;top:2px;left:2px;width:12px;
+  height:12px;background:#555;border-radius:50%;transition:left .2s,background .2s}
+.tog.on::after{left:18px;background:var(--accent)}
+
+/* ── Modals ───────────────────────────────────────────────────────────────────── */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);
+  z-index:100;display:flex;align-items:center;justify-content:center;
+  display:none}
+.modal-overlay.show{display:flex}
+.modal-box{background:var(--surface);border:1px solid var(--border);
+  border-radius:12px;padding:20px;width:300px;max-width:90vw}
+.modal-box h3{font-size:.9rem;margin-bottom:14px;color:var(--text);
+  border-bottom:1px solid var(--border);padding-bottom:8px}
+.modal-field{margin-bottom:12px}
+.modal-field label{display:block;font-size:.72rem;color:var(--muted);margin-bottom:4px}
+.modal-field input[type=text],
+.modal-field input[type=number]{width:100%;padding:7px 9px;
+  background:#0e1117;border:1px solid var(--border);border-radius:6px;
+  color:var(--text);font-size:.82rem;outline:none}
+.modal-field input:focus{border-color:var(--accent)}
+.compass{width:50px;height:50px;border-radius:50%;border:2px solid var(--border);
+  position:relative;flex-shrink:0;background:#0e1117}
+.compass .needle{position:absolute;top:50%;left:50%;font-size:20px;
+  color:var(--accent);line-height:1;transform-origin:center;
+  transition:transform .06s linear;transform:translate(-50%,-50%) rotate(0deg)}
+.rotbtn{width:32px;height:30px;background:var(--surface);border:1px solid var(--border);
+  border-radius:5px;color:var(--text);font-size:1rem;cursor:pointer;flex-shrink:0}
+.rotbtn:hover{background:var(--border)}
+.modal-field input[type=number].yaw-num{width:60px;text-align:center}
+.color-swatches{display:flex;gap:6px;flex-wrap:wrap}
+.swatch{width:24px;height:24px;border-radius:50%;cursor:pointer;
+  border:2px solid transparent;transition:transform .1s}
+.swatch.selected{border-color:#fff;transform:scale(1.2)}
+.modal-btns{display:flex;gap:8px;margin-top:16px;justify-content:flex-end}
+.modal-btns button{padding:7px 14px;border-radius:6px;font-size:.78rem;
+  cursor:pointer;border:1px solid;transition:all .15s}
+.btn-cancel{background:transparent;border-color:var(--border);color:var(--muted)}
+.btn-cancel:hover{border-color:var(--text);color:var(--text)}
+.btn-ok{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn-ok:hover{background:#2563eb}
+.btn-danger{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+.btn-danger:hover{background:#dc2626}
+
+/* Motor diagnostics */
+.motor-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:5px;margin-bottom:8px}
+.mwheel{background:#0a0f1a;border:1px solid var(--border);border-radius:6px;
+  padding:6px 8px;font-size:.72rem}
+.mwheel .wlabel{color:var(--muted);font-size:.65rem;margin-bottom:4px;
+  display:flex;align-items:center;gap:5px}
+.mwheel .wlabel .wdot{width:7px;height:7px;border-radius:50%;background:#333}
+.mwheel .wbtns{display:flex;gap:3px}
+.wbtn{flex:1;padding:4px;background:#0f172a;border:1px solid var(--border);
+  border-radius:4px;color:var(--muted);font-size:.7rem;cursor:pointer;
+  text-align:center;transition:all .12s;user-select:none}
+.wbtn:hover{background:#1e293b;color:var(--text)}
+.wbtn.active{background:var(--accent);color:#fff;border-color:#93c5fd}
+.wbtn.rev-active{background:var(--yellow);color:#000;border-color:var(--yellow)}
+.flip-btn{width:100%;margin-top:4px;padding:3px;background:#1a0f0a;
+  border:1px solid #f59e0b33;border-radius:4px;color:var(--yellow);font-size:.65rem;
+  cursor:pointer;transition:all .12s;text-align:center}
+.flip-btn:hover{background:#451a03;border-color:var(--yellow)}
+.tick-row{display:flex;justify-content:space-between;font-size:.68rem;
+  font-family:monospace;color:var(--muted);padding:2px 0}
+.tick-val{color:var(--cyan)}
+#motor-status-badge{text-align:center;font-size:.68rem;padding:3px 6px;
+  border-radius:8px;margin-bottom:6px;font-family:monospace}
+.mstatus-ok{background:#0f2d1a;color:var(--green);border:1px solid #22c55e33}
+.mstatus-off{background:#1a0a0a;color:var(--muted);border:1px solid var(--border)}
+.sign-row{display:flex;gap:4px;margin-top:4px;align-items:center;font-size:.72rem;color:var(--muted)}
+.sign-btn{padding:2px 7px;background:#0f172a;border:1px solid var(--border);
+  border-radius:4px;color:var(--muted);font-size:.65rem;cursor:pointer;transition:all .12s}
+.sign-btn.active{background:#1e3a5f;color:var(--text);border-color:var(--accent)}
+.sign-btn:hover{background:#1e293b;color:var(--text)}
+
+/* Station hover tooltip */
+#stn-tooltip{position:fixed;background:#1e293b;border:1px solid var(--border);
+  border-radius:6px;padding:5px 9px;font-size:.72rem;pointer-events:none;
+  z-index:50;display:none;white-space:nowrap}
+#stn-tooltip .tt-name{font-weight:600;color:var(--text)}
+#stn-tooltip .tt-info{color:var(--muted);margin-top:1px}
+#stn-tooltip .tt-hint{color:var(--accent);margin-top:2px;font-size:.65rem}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- HEADER -->
+<header>
+  <h1>◉ RAWI</h1>
+  <div id="hconn"><div id="hconn-dot"></div><span id="hconn-lbl">Connecting…</span></div>
+  <span id="hpose"></span>
+  <button id="btn-hstop" onclick="eStop()">■ E-STOP</button>
+</header>
+
+<div class="body">
+
+<!-- MAP -->
+<div id="map-wrap">
+  <canvas id="map-canvas"></canvas>
+  <canvas id="ov-canvas"></canvas>
+  <div id="map-msg">Waiting for map…<br><small style="color:#333">ensure rosbridge is running on port 9090</small></div>
+  <div id="map-hint">Wheel: zoom  |  Drag: pan  |  Right-click: go to point</div>
+  <div id="edit-badge">✏ EDITING STATIONS — click to place, click pin to edit/delete</div>
+
+  <div id="zoom-btns">
+    <button class="zoom-btn" onclick="zoomBy(1.25)" title="Zoom in">+</button>
+    <button class="zoom-btn" onclick="zoomReset()" title="Fit to view" style="font-size:.6rem">⌂</button>
+    <button class="zoom-btn" onclick="zoomBy(0.8)" title="Zoom out">−</button>
+  </div>
+</div>
+
+<!-- SIDEBAR -->
+<div id="sidebar">
+  <div id="tab-bar">
+    <button class="tab-btn active" onclick="showTab('status')">Status</button>
+    <button class="tab-btn" onclick="showTab('drive')">Drive</button>
+    <button class="tab-btn" onclick="showTab('stations')">Stations</button>
+    <button class="tab-btn" onclick="showTab('system')">System</button>
+    <button class="tab-btn" onclick="showTab('maps')">Maps</button>
+  </div>
+
+  <!-- ── STATUS TAB ── -->
+  <div id="tab-status" class="tab-panel active">
+    <div class="card">
+      <div class="card-title">Robot</div>
+      <div class="srow"><span class="slbl">Navigation</span><span class="sval dim" id="s-nav">IDLE</span></div>
+      <div class="srow"><span class="slbl">Dock</span><span class="sval dim" id="s-dock">—</span></div>
+      <div class="srow"><span class="slbl">Servo</span><span class="sval dim" id="s-servo">—</span></div>
+      <div class="srow"><span class="slbl">X</span><span class="sval info" id="s-x">—</span></div>
+      <div class="srow"><span class="slbl">Y</span><span class="sval info" id="s-y">—</span></div>
+      <div class="srow"><span class="slbl">Heading</span><span class="sval info" id="s-h">—</span></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Go to Station</div>
+      <div id="stn-nav-list"><span style="color:var(--muted);font-size:.75rem">No stations loaded. Load a map or add stations in the Stations tab.</span></div>
+      <div id="goal-lbl" style="font-size:.7rem;color:var(--accent);margin-top:4px;min-height:14px;font-family:monospace"></div>
+      <div style="display:flex;gap:6px;margin-top:6px">
+        <button class="btn-ok" id="nav-start-btn" style="flex:1;padding:8px" onclick="startNav()">▶ Start</button>
+        <button class="btn-danger" id="nav-stop-btn" style="flex:1;padding:8px" onclick="stopNav()">■ Stop</button>
+      </div>
+      <div style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+          <span style="font-size:.7rem;color:var(--muted)">Nav speed</span>
+          <span style="font-size:.75rem;font-family:monospace;color:var(--accent)" id="nav-speed-val">0.50</span>
+        </div>
+        <input type="range" id="nav-speed-slider" min="0.1" max="1.0" step="0.05" value="0.5"
+          style="width:100%" oninput="applyNavSpeed()">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0 4px">
+          <span style="font-size:.7rem;color:var(--muted)">Rotation speed</span>
+          <span style="font-size:.75rem;font-family:monospace;color:var(--accent)" id="nav-rot-val">0.50</span>
+        </div>
+        <input type="range" id="nav-rot-slider" min="0.1" max="1.0" step="0.05" value="0.5"
+          style="width:100%" oninput="applyNavRotSpeed()">
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Display</div>
+      <div class="tog-row"><span>LiDAR scan</span><div class="tog" id="tog-lidar" onclick="toggleLidar()"></div></div>
+      <div class="tog-row"><span>Station markers</span><div class="tog on" id="tog-stn" onclick="toggleStations()"></div></div>
+      <div class="tog-row"><span>Goal marker</span><div class="tog on" id="tog-goal" onclick="toggleGoal()"></div></div>
+      <div class="tog-row"><span>Obstacle avoidance</span><div class="tog on" id="tog-obstacle" onclick="toggleObstacle()"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Obstacle</div>
+      <div id="obstacle-banner" style="
+        padding:8px 12px;border-radius:6px;font-size:.8rem;font-weight:600;
+        text-align:center;background:var(--card);color:var(--muted);
+        transition:background .3s,color .3s">
+        — waiting for sensor —
+      </div>
+      <div style="font-size:.7rem;color:var(--muted);margin-top:6px;text-align:center">
+        Front distance: <span id="obstacle-dist">—</span> m
+      </div>
+      <div style="margin-top:10px">
+        <div style="font-size:.7rem;color:var(--muted);margin-bottom:4px">
+          Stop distance: <span id="obs-stop-val">0.60</span> m
+        </div>
+        <input type="range" id="obs-stop-slider" min="0.15" max="1.5" step="0.05" value="0.60"
+          style="width:100%" oninput="updateObsRange()">
+        <div style="font-size:.7rem;color:var(--muted);margin-top:6px;margin-bottom:4px">
+          Warning distance: <span id="obs-warn-val">1.00</span> m
+        </div>
+        <input type="range" id="obs-warn-slider" min="0.30" max="3.0" step="0.10" value="1.00"
+          style="width:100%" oninput="updateObsRange()">
+        <button class="sys-btn" style="margin-top:8px;padding:5px 10px;font-size:.72rem"
+          onclick="applyObsRange()">Apply Range</button>
+        <div style="border-top:1px solid var(--border);margin-top:10px;padding-top:8px">
+          <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+            <span style="font-size:.7rem;color:var(--muted)">Pause before steering around</span>
+            <span style="font-size:.75rem;font-family:monospace;color:var(--accent)" id="obs-wait-val">2.0</span><span style="font-size:.7rem;color:var(--muted)"> s</span>
+          </div>
+          <input type="range" id="obs-wait-slider" min="0.5" max="30" step="0.5" value="2.0"
+            style="width:100%" oninput="applyObsWait()">
+        </div>
+        <div style="border-top:1px solid var(--border);margin-top:10px;padding-top:8px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <span style="font-size:.7rem;color:var(--muted)">Detection direction</span>
+            <span style="font-size:.75rem;font-family:monospace;color:var(--accent)" id="obs-front-val">0°</span>
+          </div>
+          <button class="sys-btn" style="width:100%;padding:6px 10px;font-size:.72rem"
+            onclick="flipObsFront()">↻ Flip 180° (front ⇄ back)</button>
+          <div style="font-size:.65rem;color:var(--muted);margin-top:5px;line-height:1.3">
+            Watch the wedge on the map — set it so the coloured wedge points the
+            way the robot drives forward, then it triggers on real front obstacles.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── DRIVE TAB ── -->
+  <div id="tab-drive" class="tab-panel">
+    <div class="card">
+      <div class="card-title">Manual Control (WASD / Arrows)</div>
+      <div id="drive-mode-badge" class="mode-badge mode-stopped">MODE: NAVIGATE</div>
+      <div class="dpad">
+        <div></div>
+        <div class="dkey" id="dk-fwd"   onmousedown="dkDown('fwd')"   onmouseup="dkUp()" onmouseleave="dkUp()" ontouchstart="dkDown('fwd')"   ontouchend="dkUp()">↑</div>
+        <div></div>
+        <div class="dkey" id="dk-left"  onmousedown="dkDown('left')"  onmouseup="dkUp()" onmouseleave="dkUp()" ontouchstart="dkDown('left')"  ontouchend="dkUp()">↺</div>
+        <div class="dkey stop-btn" onmousedown="eStop()" ontouchstart="eStop()">■</div>
+        <div class="dkey" id="dk-right" onmousedown="dkDown('right')" onmouseup="dkUp()" onmouseleave="dkUp()" ontouchstart="dkDown('right')" ontouchend="dkUp()">↻</div>
+        <div></div>
+        <div class="dkey" id="dk-back"  onmousedown="dkDown('back')"  onmouseup="dkUp()" onmouseleave="dkUp()" ontouchstart="dkDown('back')"  ontouchend="dkUp()">↓</div>
+        <div></div>
+      </div>
+      <div class="speed-row">
+        <label>Speed</label>
+        <input type="range" id="sl-speed" min="0.05" max="1.0" step="0.05" value="0.4" oninput="updateSpeeds()">
+        <span class="val" id="lbl-speed">0.40</span>
+      </div>
+      <div class="speed-row">
+        <label>Rotation</label>
+        <input type="range" id="sl-rot" min="0.1" max="1.5" step="0.05" value="0.6" oninput="updateSpeeds()">
+        <span class="val" id="lbl-rot">0.60</span>
+      </div>
+      <div id="vel-display">stopped</div>
+    </div>
+
+    <!-- Motor Diagnostics -->
+    <div class="card">
+      <div class="card-title">Motor Diagnostics</div>
+      <div id="motor-status-badge" class="mstatus-off">Motor bridge: —</div>
+
+      <!-- Per-wheel test buttons -->
+      <div class="motor-grid">
+        <div class="mwheel">
+          <div class="wlabel"><span class="wdot" id="wd-fl"></span>Front Left</div>
+          <div class="wbtns">
+            <div class="wbtn" id="wt-fl-fwd" onmousedown="wheelTest('FL',1)"  onmouseup="wheelStop()" onmouseleave="wheelStop()">▲ Fwd</div>
+            <div class="wbtn" id="wt-fl-bak" onmousedown="wheelTest('FL',-1)" onmouseup="wheelStop()" onmouseleave="wheelStop()">▼ Rev</div>
+          </div>
+          <div class="flip-btn" onclick="flipMotor('FL')" title="Flip FL wiring sign">⇄ Flip FL</div>
+        </div>
+        <div class="mwheel">
+          <div class="wlabel"><span class="wdot" id="wd-fr"></span>Front Right</div>
+          <div class="wbtns">
+            <div class="wbtn" id="wt-fr-fwd" onmousedown="wheelTest('FR',1)"  onmouseup="wheelStop()" onmouseleave="wheelStop()">▲ Fwd</div>
+            <div class="wbtn" id="wt-fr-bak" onmousedown="wheelTest('FR',-1)" onmouseup="wheelStop()" onmouseleave="wheelStop()">▼ Rev</div>
+          </div>
+          <div class="flip-btn" onclick="flipMotor('FR')" title="Flip FR wiring sign">⇄ Flip FR</div>
+        </div>
+        <div class="mwheel">
+          <div class="wlabel"><span class="wdot" id="wd-rl"></span>Rear Left</div>
+          <div class="wbtns">
+            <div class="wbtn" id="wt-rl-fwd" onmousedown="wheelTest('RL',1)"  onmouseup="wheelStop()" onmouseleave="wheelStop()">▲ Fwd</div>
+            <div class="wbtn" id="wt-rl-bak" onmousedown="wheelTest('RL',-1)" onmouseup="wheelStop()" onmouseleave="wheelStop()">▼ Rev</div>
+          </div>
+          <div class="flip-btn" onclick="flipMotor('RL')" title="Flip RL wiring sign">⇄ Flip RL</div>
+        </div>
+        <div class="mwheel">
+          <div class="wlabel"><span class="wdot" id="wd-rr"></span>Rear Right</div>
+          <div class="wbtns">
+            <div class="wbtn" id="wt-rr-fwd" onmousedown="wheelTest('RR',1)"  onmouseup="wheelStop()" onmouseleave="wheelStop()">▲ Fwd</div>
+            <div class="wbtn" id="wt-rr-bak" onmousedown="wheelTest('RR',-1)" onmouseup="wheelStop()" onmouseleave="wheelStop()">▼ Rev</div>
+          </div>
+          <div class="flip-btn" onclick="flipMotor('RR')" title="Flip RR wiring sign">⇄ Flip RR</div>
+        </div>
+      </div>
+
+      <!-- Test speed slider -->
+      <div class="speed-row" style="margin-bottom:6px">
+        <label>Test speed</label>
+        <input type="range" id="sl-test-speed" min="0.1" max="1.0" step="0.05" value="0.5" oninput="updateTestSpeed()">
+        <span class="val" id="lbl-test-speed">0.50</span>
+      </div>
+
+      <!-- Axis direction signs -->
+      <div style="font-size:.65rem;color:var(--muted);margin-bottom:3px">Axis direction signs (flip if wrong)</div>
+      <div class="sign-row">
+        <span>Forward (X)</span>
+        <div class="sign-btn active" id="sign-x-pos" onclick="setAxisSign('X',1)">+1</div>
+        <div class="sign-btn"        id="sign-x-neg" onclick="setAxisSign('X',-1)">−1</div>
+        <span style="margin-left:8px">Rotation (W)</span>
+        <div class="sign-btn active" id="sign-w-pos" onclick="setAxisSign('W',1)">+1</div>
+        <div class="sign-btn"        id="sign-w-neg" onclick="setAxisSign('W',-1)">−1</div>
+      </div>
+      <div class="sign-row" style="margin-top:3px">
+        <span>Strafe (Y)</span>
+        <div class="sign-btn active" id="sign-y-pos" onclick="setAxisSign('Y',1)">+1</div>
+        <div class="sign-btn"        id="sign-y-neg" onclick="setAxisSign('Y',-1)">−1</div>
+      </div>
+
+      <!-- Live encoder ticks -->
+      <div style="margin-top:8px;font-size:.65rem;color:var(--muted);margin-bottom:3px">Encoder ticks (live)</div>
+      <div class="tick-row"><span>FL</span><span class="tick-val" id="tick-fl">—</span><span>FR</span><span class="tick-val" id="tick-fr">—</span></div>
+      <div class="tick-row"><span>RL</span><span class="tick-val" id="tick-rl">—</span><span>RR</span><span class="tick-val" id="tick-rr">—</span></div>
+      <button class="sys-btn" style="margin-top:6px;padding:4px 8px;font-size:.7rem" onclick="sendMotorCmd('RESET_TICKS')">Reset ticks</button>
+    </div>
+  </div>
+
+  <!-- ── SYSTEM TAB ── -->
+  <div id="tab-system" class="tab-panel">
+    <div class="card">
+      <div class="card-title">System Status</div>
+      <div id="sys-mode-badge" class="mode-badge mode-stopped">STOPPED</div>
+      <div style="font-size:.7rem;color:var(--muted);margin-bottom:6px">Active map: <span id="sys-active-map" style="color:var(--cyan);font-family:monospace">—</span></div>
+      <div class="node-grid" id="node-grid">
+        <div class="node-item"><div class="node-dot off" id="nd-lidar"></div>LiDAR</div>
+        <div class="node-item"><div class="node-dot off" id="nd-rf2o"></div>RF2O odom</div>
+        <div class="node-item"><div class="node-dot off" id="nd-slam"></div>SLAM</div>
+        <div class="node-item"><div class="node-dot off" id="nd-rosbridge"></div>rosbridge</div>
+        <div class="node-item"><div class="node-dot off" id="nd-motor"></div>Motor</div>
+        <div class="node-item"><div class="node-dot off" id="nd-nav"></div>Nav server</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Actions</div>
+      <button class="sys-btn" id="sysbtn-localization" onclick="doStartLocalization()">
+        <span class="bi">▶</span> Start Navigation
+      </button>
+      <button class="sys-btn" id="sysbtn-mapping" onclick="openMappingDialog()">
+        <span class="bi">⊕</span> Start New Mapping
+      </button>
+      <button class="sys-btn" id="sysbtn-save" onclick="doSaveMap()">
+        <span class="bi">💾</span> Save Map
+      </button>
+      <button class="sys-btn" id="sysbtn-stop" onclick="doStopAll()" style="background:var(--red,#ef4444);color:#fff">
+        <span class="bi">⏹</span> Stop All Nodes
+      </button>
+      <div id="sys-action-lbl" style="font-size:.7rem;color:var(--yellow);margin-top:4px;min-height:14px;font-family:monospace"></div>
+    </div>
+    <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0">
+      <div class="card-title" style="cursor:pointer" onclick="clearLog()">Log <span style="color:var(--muted);font-weight:400">(click to clear)</span></div>
+      <div id="log-box"></div>
+    </div>
+  </div>
+
+  <!-- ── MAPS TAB ── -->
+  <div id="tab-maps" class="tab-panel">
+    <div class="card">
+      <div class="card-title">Saved Maps</div>
+      <button class="sys-btn" onclick="openMappingDialog()" style="margin-bottom:8px">
+        <span class="bi">⊕</span> New Mapping Session
+      </button>
+      <div id="map-list"><span style="color:var(--muted);font-size:.75rem">Loading…</span></div>
+    </div>
+  </div>
+
+  <!-- ── STATIONS TAB (editing) ── -->
+  <div id="tab-stations" class="tab-panel">
+    <div class="card">
+      <div class="card-title">Edit Stations</div>
+      <div style="font-size:.72rem;color:var(--green);line-height:1.45;background:#14532d33;border:1px solid var(--green);border-radius:5px;padding:7px 9px">
+        ✏ Editing is ON while this tab is open.<br>
+        • <b>Click an empty spot</b> on the map to add a station.<br>
+        • <b>Click a pin</b> to edit or delete it.<br>
+        Switch to any other tab to stop editing.
+      </div>
+      <div id="stn-edit-list" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+</div><!-- /sidebar -->
+</div><!-- /body -->
+</div><!-- /app -->
+
+<!-- ── STATION PLACEMENT DIALOG ───────────────────────────────────────────── -->
+<div id="stn-dialog" class="modal-overlay">
+  <div class="modal-box">
+    <h3>Place Station</h3>
+    <div class="modal-field">
+      <label>Name</label>
+      <input type="text" id="sd-name" placeholder="e.g. Station 1 Bio" autocomplete="off">
+    </div>
+    <div class="modal-field">
+      <label>Color</label>
+      <div class="color-swatches" id="sd-colors">
+        <div class="swatch selected" style="background:#f59e0b" data-color="#f59e0b" onclick="selectColor(this)"></div>
+        <div class="swatch" style="background:#22c55e" data-color="#22c55e" onclick="selectColor(this)"></div>
+        <div class="swatch" style="background:#3b82f6" data-color="#3b82f6" onclick="selectColor(this)"></div>
+        <div class="swatch" style="background:#8b5cf6" data-color="#8b5cf6" onclick="selectColor(this)"></div>
+        <div class="swatch" style="background:#06b6d4" data-color="#06b6d4" onclick="selectColor(this)"></div>
+        <div class="swatch" style="background:#ef4444" data-color="#ef4444" onclick="selectColor(this)"></div>
+        <div class="swatch" style="background:#ec4899" data-color="#ec4899" onclick="selectColor(this)"></div>
+        <div class="swatch" style="background:#94a3b8" data-color="#94a3b8" onclick="selectColor(this)"></div>
+      </div>
+    </div>
+    <div class="modal-field">
+      <label>AprilTag ID (optional, for docking)</label>
+      <input type="number" id="sd-tag" placeholder="None" min="1" max="99">
+    </div>
+    <div class="modal-field">
+      <label>Heading — robot's final facing</label>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="compass"><div class="needle" id="sd-needle">➤</div></div>
+        <div style="flex:1">
+          <div style="display:flex;align-items:center;gap:6px;justify-content:center">
+            <button type="button" class="rotbtn" onclick="stnRotate('sd',-15)" title="Rotate left 15°">↺</button>
+            <input type="number" id="sd-yaw" class="yaw-num" step="1" oninput="stnYawNum('sd')">
+            <span style="color:var(--muted);font-size:.8rem">°</span>
+            <button type="button" class="rotbtn" onclick="stnRotate('sd',15)" title="Rotate right 15°">↻</button>
+          </div>
+          <input type="range" id="sd-yaw-slider" min="-180" max="180" step="1" value="0"
+                 oninput="stnYawSlider('sd')" style="width:100%;margin-top:8px">
+        </div>
+      </div>
+      <button type="button" class="btn-cancel" style="margin-top:8px;padding:5px 10px;font-size:.72rem" onclick="useRobotPose('place')">📍 Use robot's current pose (x/y + heading)</button>
+    </div>
+    <div class="modal-btns">
+      <button class="btn-cancel" onclick="closeStationDialog()">Cancel</button>
+      <button class="btn-ok" onclick="confirmPlacement()">Place</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── STATION EDIT DIALOG ────────────────────────────────────────────────── -->
+<div id="sedit-dialog" class="modal-overlay">
+  <div class="modal-box">
+    <h3>Edit Station</h3>
+    <div class="modal-field">
+      <label>Name</label>
+      <input type="text" id="sed-name" autocomplete="off">
+    </div>
+    <div class="modal-field">
+      <label>Color</label>
+      <div class="color-swatches" id="sed-colors">
+        <div class="swatch selected" style="background:#f59e0b" data-color="#f59e0b" onclick="selectEditColor(this)"></div>
+        <div class="swatch" style="background:#22c55e" data-color="#22c55e" onclick="selectEditColor(this)"></div>
+        <div class="swatch" style="background:#3b82f6" data-color="#3b82f6" onclick="selectEditColor(this)"></div>
+        <div class="swatch" style="background:#8b5cf6" data-color="#8b5cf6" onclick="selectEditColor(this)"></div>
+        <div class="swatch" style="background:#06b6d4" data-color="#06b6d4" onclick="selectEditColor(this)"></div>
+        <div class="swatch" style="background:#ef4444" data-color="#ef4444" onclick="selectEditColor(this)"></div>
+        <div class="swatch" style="background:#ec4899" data-color="#ec4899" onclick="selectEditColor(this)"></div>
+        <div class="swatch" style="background:#94a3b8" data-color="#94a3b8" onclick="selectEditColor(this)"></div>
+      </div>
+    </div>
+    <div class="modal-field">
+      <label>AprilTag ID</label>
+      <input type="number" id="sed-tag" placeholder="None" min="1" max="99">
+    </div>
+    <div class="modal-field">
+      <label>Heading — robot's final facing</label>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="compass"><div class="needle" id="sed-needle">➤</div></div>
+        <div style="flex:1">
+          <div style="display:flex;align-items:center;gap:6px;justify-content:center">
+            <button type="button" class="rotbtn" onclick="stnRotate('sed',-15)" title="Rotate left 15°">↺</button>
+            <input type="number" id="sed-yaw" class="yaw-num" step="1" oninput="stnYawNum('sed')">
+            <span style="color:var(--muted);font-size:.8rem">°</span>
+            <button type="button" class="rotbtn" onclick="stnRotate('sed',15)" title="Rotate right 15°">↻</button>
+          </div>
+          <input type="range" id="sed-yaw-slider" min="-180" max="180" step="1" value="0"
+                 oninput="stnYawSlider('sed')" style="width:100%;margin-top:8px">
+        </div>
+      </div>
+      <button type="button" class="btn-cancel" style="margin-top:8px;padding:5px 10px;font-size:.72rem" onclick="useRobotPose('edit')">📍 Use robot's current pose (x/y + heading)</button>
+    </div>
+    <div class="modal-btns">
+      <button class="btn-danger" onclick="deleteSelectedStation()">Delete</button>
+      <button class="btn-cancel" onclick="closeEditDialog()">Cancel</button>
+      <button class="btn-ok" onclick="confirmEdit()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── MAP DIALOG ─────────────────────────────────────────────────────────── -->
+<div id="map-dialog" class="modal-overlay">
+  <div class="modal-box">
+    <h3 id="md-title">New Mapping Session</h3>
+    <div class="modal-field">
+      <label id="md-lbl">Map Name</label>
+      <input type="text" id="md-name" value="new_map" autocomplete="off">
+    </div>
+    <div class="modal-btns">
+      <button class="btn-cancel" onclick="closeMapDialog()">Cancel</button>
+      <button class="btn-ok" id="md-ok" onclick="confirmMapDialog()">Start</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── DELETE CONFIRM DIALOG ─────────────────────────────────────────────── -->
+<div id="del-dialog" class="modal-overlay">
+  <div class="modal-box">
+    <h3>Delete Map</h3>
+    <p id="del-msg" style="font-size:.8rem;color:var(--muted);margin-bottom:14px"></p>
+    <div class="modal-btns">
+      <button class="btn-cancel" onclick="closeDelDialog()">Cancel</button>
+      <button class="btn-danger" onclick="confirmDeleteMap()">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── STATION TOOLTIP ────────────────────────────────────────────────────── -->
+<div id="stn-tooltip">
+  <div class="tt-name" id="tt-name"></div>
+  <div class="tt-info" id="tt-info"></div>
+  <div class="tt-hint" id="tt-hint"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/roslib@1/build/roslib.min.js"></script>
+<script>
+'use strict';
+// ═══════════════════════════════════════════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════════════════════════════════════════
+const WS_URL  = 'ws://' + location.hostname + ':9090';
+const API     = '';   // same origin — dashboard_server.py
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════════════
+let mapMeta   = null;   // { width, height, resolution, ox, oy }
+let mapImg    = null;   // offscreen canvas
+let robot     = null;   // { x, y, theta }
+let scanPts   = [];
+let goalMark  = null;   // { x, y, yaw }
+let pendingGoal = null; // { mx, my, yaw } — point clicked, awaiting heading + Go
+let stationList = [];   // [ { id, name, x, y, yaw, color, tagId } ]
+let activeMapName = ''; // currently loaded map name
+let editMode  = false;
+let pendingPlacement = null;  // { mx, my } awaiting dialog confirm
+let selectedStnId = null;
+let activeStnBtnId = null;
+
+// View
+let viewZoom = 1, viewPan = {x:0,y:0}, fitZoom = 1;
+let isDragging = false, dragStart = {x:0,y:0}, panStart = {x:0,y:0};
+
+// Display toggles
+let showLidar = false, showStations = true, showGoal = true;
+
+// Obstacle detection (mirrors obstacle_avoidance.py: front_angle=0, half_width=0.70)
+let obsState    = 'CLEAR';   // live /obstacle_state
+let obsStopDist = 0.60;      // m (stop slider)
+let obsWarnDist = 1.00;      // m (warn slider)
+let obsFrontAngle = 0.0;     // rad; monitored direction in /scan frame (live-settable)
+const OBS_HALF_WIDTH = 0.70; // rad (~40° each side of front)
+
+// Manual control
+let driveInterval = null, cmdLx = 0, cmdAz = 0;
+let linSpeed = 0.4, rotSpeed = 0.6;
+
+// System polling
+let sysMode = 'stopped';
+
+// Map dialog mode
+let mapDialogMode = 'mapping';  // 'mapping' | 'localization'
+let mapDialogTargetName = '';
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CANVAS SETUP
+// ═══════════════════════════════════════════════════════════════════════════
+const wrap  = document.getElementById('map-wrap');
+const mapC  = document.getElementById('map-canvas');
+const ovC   = document.getElementById('ov-canvas');
+const mapX  = mapC.getContext('2d');
+const ovX   = ovC.getContext('2d');
+
+function resizeCanvas() {
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  mapC.width = ovC.width = w;
+  mapC.height = ovC.height = h;
+  if (mapImg) drawMap();
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// ═══════════════════════════════════════════════════════════════════════════
+// COORDINATE TRANSFORMS
+// ═══════════════════════════════════════════════════════════════════════════
+function m2c(mx, my) {
+  if (!mapMeta) return {cx:0, cy:0};
+  const col = (mx - mapMeta.ox) / mapMeta.resolution;
+  const row = (my - mapMeta.oy) / mapMeta.resolution;
+  return {
+    cx: viewPan.x + col * viewZoom,
+    cy: viewPan.y + (mapMeta.height - 1 - row) * viewZoom,
+  };
+}
+
+function c2m(cx, cy) {
+  if (!mapMeta) return {mx:0, my:0};
+  const col = (cx - viewPan.x) / viewZoom;
+  const row = mapMeta.height - 1 - (cy - viewPan.y) / viewZoom;
+  return {
+    mx: col * mapMeta.resolution + mapMeta.ox,
+    my: row * mapMeta.resolution + mapMeta.oy,
+  };
+}
+
+// Draw an arrowhead-tipped line from (cx,cy) at canvas-angle `ca`, length `len` px.
+function drawHeadingArrow(cx, cy, ca, len, color) {
+  const tx = cx + Math.cos(ca)*len, ty = cy + Math.sin(ca)*len;
+  ovX.strokeStyle = color; ovX.fillStyle = color; ovX.lineWidth = 2.5;
+  ovX.lineCap = 'round';
+  ovX.beginPath(); ovX.moveTo(cx, cy); ovX.lineTo(tx, ty); ovX.stroke();
+  const hw = 0.42, hl = Math.min(10, len*0.4);
+  ovX.beginPath();
+  ovX.moveTo(tx, ty);
+  ovX.lineTo(tx - Math.cos(ca-hw)*hl, ty - Math.sin(ca-hw)*hl);
+  ovX.lineTo(tx - Math.cos(ca+hw)*hl, ty - Math.sin(ca+hw)*hl);
+  ovX.closePath(); ovX.fill();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MAP BUILD + FIT
+// ═══════════════════════════════════════════════════════════════════════════
+function buildMap(msg) {
+  const { width:w, height:h, resolution:res } = msg.info;
+  const ox = msg.info.origin.position.x;
+  const oy = msg.info.origin.position.y;
+  mapMeta = { width:w, height:h, resolution:res, ox, oy };
+
+  const off = document.createElement('canvas');
+  off.width = w; off.height = h;
+  const octx = off.getContext('2d');
+  const img  = octx.createImageData(w, h);
+  const d    = img.data;
+
+  for (let row = 0; row < h; row++) {
+    for (let col = 0; col < w; col++) {
+      const val     = msg.data[row * w + col];
+      const flipped = h - 1 - row;
+      const pi      = (flipped * w + col) * 4;
+      if (val < 0)      { d[pi]=22;  d[pi+1]=28;  d[pi+2]=44;   d[pi+3]=255; }
+      else if (val===0) { d[pi]=205; d[pi+1]=210; d[pi+2]=215;  d[pi+3]=255; }
+      else              { const v=Math.max(0,Math.floor((100-val)*.15));
+                          d[pi]=v;   d[pi+1]=v;   d[pi+2]=v+20; d[pi+3]=255; }
+    }
+  }
+  octx.putImageData(img, 0, 0);
+  mapImg = off;
+  document.getElementById('map-msg').style.display = 'none';
+  fitToView();
+}
+
+function fitToView() {
+  if (!mapMeta || !mapImg) return;
+  const cw = wrap.clientWidth, ch = wrap.clientHeight;
+
+  let minCol = 0, maxCol = mapMeta.width;
+  let minRow = 0, maxRow = mapMeta.height;
+
+  // Extend to include all station positions
+  for (const st of stationList) {
+    const col = (st.x - mapMeta.ox) / mapMeta.resolution;
+    const row = (st.y - mapMeta.oy) / mapMeta.resolution;
+    minCol = Math.min(minCol, col - 15);
+    maxCol = Math.max(maxCol, col + 15);
+    minRow = Math.min(minRow, row - 15);
+    maxRow = Math.max(maxRow, row + 15);
+  }
+
+  const spanW = maxCol - minCol;
+  const spanH = maxRow - minRow;
+  const sx = (cw * 0.88) / spanW;
+  const sy = (ch * 0.88) / spanH;
+  fitZoom  = Math.min(sx, sy);
+  viewZoom = fitZoom;
+
+  const cCol = (minCol + maxCol) / 2;
+  const cRow = (minRow + maxRow) / 2;
+  viewPan.x = cw / 2 - cCol * viewZoom;
+  viewPan.y = ch / 2 - (mapMeta.height - 1 - cRow) * viewZoom;
+  drawMap();
+}
+
+function drawMap() {
+  if (!mapImg) return;
+  mapX.clearRect(0, 0, mapC.width, mapC.height);
+  mapX.imageSmoothingEnabled = viewZoom < 2;
+  mapX.drawImage(mapImg, viewPan.x, viewPan.y,
+                 mapImg.width * viewZoom, mapImg.height * viewZoom);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// OVERLAY RENDER (rAF loop)
+// ═══════════════════════════════════════════════════════════════════════════
+function render() {
+  ovX.clearRect(0, 0, ovC.width, ovC.height);
+  if (!mapMeta) { requestAnimationFrame(render); return; }
+
+  const pxPerCell = viewZoom;
+
+  // ── LiDAR (square dots) ──
+  if (showLidar && scanPts.length > 0) {
+    const s = Math.max(1.5, pxPerCell * 0.40);   // square half-side
+    for (const p of scanPts) {
+      const {cx, cy} = m2c(p.x, p.y);
+      if (cx < -10 || cy < -10 || cx > ovC.width+10 || cy > ovC.height+10) continue;
+      ovX.fillStyle = `rgba(6,182,212,${p.alpha||.65})`;
+      ovX.fillRect(cx - s, cy - s, s*2, s*2);
+    }
+  }
+
+  // ── Stations ──
+  if (showStations) {
+    for (const st of stationList) {
+      const {cx, cy} = m2c(st.x, st.y);
+      if (cx < -300 || cy < -300 || cx > ovC.width+300 || cy > ovC.height+300) continue;
+
+      const isSelected = (st.id === selectedStnId && editMode);
+      const pinH = 22, pinR = 7;
+
+      // Heading arrow at the ground point (shows the station's saved facing)
+      if (st.yaw != null) drawHeadingArrow(cx, cy, -st.yaw, 22, st.color);
+
+      // Selection halo
+      if (isSelected) {
+        ovX.beginPath();
+        ovX.arc(cx, cy - pinH + pinR, pinR + 5, 0, Math.PI*2);
+        ovX.fillStyle = 'rgba(255,255,255,0.15)';
+        ovX.fill();
+      }
+
+      // Pin circle
+      ovX.beginPath();
+      ovX.arc(cx, cy - pinH + pinR, pinR, 0, Math.PI*2);
+      ovX.fillStyle = isSelected ? '#fff' : st.color;
+      ovX.fill();
+      if (isSelected) {
+        ovX.strokeStyle = st.color;
+        ovX.lineWidth = 2;
+        ovX.stroke();
+      }
+
+      // Pin tail
+      ovX.beginPath();
+      ovX.moveTo(cx - 4, cy - pinH + pinR + 2);
+      ovX.lineTo(cx + 4, cy - pinH + pinR + 2);
+      ovX.lineTo(cx, cy);
+      ovX.fillStyle = isSelected ? '#fff' : st.color;
+      ovX.fill();
+
+      // Heading tick
+      if (st.yaw !== undefined && st.yaw !== null) {
+        ovX.beginPath();
+        ovX.moveTo(cx, cy - pinH + pinR);
+        ovX.lineTo(cx + Math.cos(-st.yaw)*11, cy + Math.sin(-st.yaw)*11);
+        ovX.strokeStyle = 'rgba(255,255,255,0.7)';
+        ovX.lineWidth = 1.5;
+        ovX.stroke();
+      }
+
+      // Label
+      const fs = Math.max(9, Math.min(13, pxPerCell * 3));
+      ovX.font = `bold ${fs}px 'Segoe UI',sans-serif`;
+      ovX.fillStyle = '#ffffffcc';
+      ovX.shadowColor = '#000';
+      ovX.shadowBlur  = 3;
+      ovX.fillText(st.name, cx + pinR + 3, cy - pinH + pinR + 4);
+      ovX.shadowBlur = 0;
+
+      // Edit mode: delete X
+      if (editMode) {
+        const ex = cx + 9, ey = cy - pinH + 2;
+        ovX.font = 'bold 10px sans-serif';
+        ovX.fillStyle = '#ff6b6b';
+        ovX.fillText('✕', ex, ey);
+      }
+    }
+  }
+
+  // ── Goal marker (with target heading arrow) ──
+  if (showGoal && goalMark) {
+    const {cx, cy} = m2c(goalMark.x, goalMark.y);
+    const R = 9;
+    ovX.beginPath(); ovX.arc(cx, cy, R, 0, Math.PI*2);
+    ovX.strokeStyle = '#ef4444'; ovX.lineWidth = 2; ovX.stroke();
+    ovX.beginPath();
+    ovX.moveTo(cx-R, cy); ovX.lineTo(cx+R, cy);
+    ovX.moveTo(cx, cy-R); ovX.lineTo(cx, cy+R);
+    ovX.stroke();
+    // Target heading arrow (canvas Y is flipped → negate yaw)
+    if (goalMark.yaw != null) drawHeadingArrow(cx, cy, -goalMark.yaw, 26, '#ef4444');
+  }
+
+  // ── Robot (40 × 40 cm body box) ──
+  if (robot && mapMeta) {
+    const {cx, cy} = m2c(robot.x, robot.y);
+    const theta = robot.theta;
+
+    // 40 cm = 0.40 m; half-side in pixels
+    const half = Math.max(8, (0.20 / mapMeta.resolution) * viewZoom);
+
+    // Rotated body box
+    ovX.save();
+    ovX.translate(cx, cy);
+    ovX.rotate(-theta);                       // canvas Y is flipped → negate angle
+
+    // ── Detection sector (±40°), pointing at the ACTUAL monitored direction ──
+    // (obsFrontAngle in the /scan frame; rotated to match the running node).
+    // Radius scales with live stop/warn distances; colour reflects live state.
+    // The wedge ALWAYS shows exactly where the robot is watching — if it lands
+    // on the wrong side, flip the detection direction control.
+    if (mapMeta) {
+      const pxPerM   = viewZoom / mapMeta.resolution;
+      const warnR    = obsWarnDist * pxPerM;
+      const stopR    = obsStopDist * pxPerM;
+      const a0 = -OBS_HALF_WIDTH, a1 = OBS_HALF_WIDTH;   // symmetric about centre
+      const col = obsState === 'DANGER' ? '239,68,68'
+                : obsState === 'WARNING' ? '245,158,11'
+                : '34,197,94';
+      ovX.save();
+      ovX.rotate(-obsFrontAngle);   // centre wedge on scan-frame obsFrontAngle
+      // Warning ring (faint)
+      ovX.beginPath();
+      ovX.moveTo(0,0);
+      ovX.arc(0,0, warnR, a0, a1);
+      ovX.closePath();
+      ovX.fillStyle = `rgba(${col},0.07)`;
+      ovX.fill();
+      ovX.strokeStyle = `rgba(${col},0.35)`; ovX.lineWidth = 1; ovX.stroke();
+      // Stop ring (stronger)
+      ovX.beginPath();
+      ovX.moveTo(0,0);
+      ovX.arc(0,0, stopR, a0, a1);
+      ovX.closePath();
+      ovX.fillStyle = `rgba(${col},${obsState==='CLEAR'?0.12:0.28})`;
+      ovX.fill();
+      ovX.restore();
+    }
+
+    ovX.beginPath();
+    ovX.rect(-half, -half, half*2, half*2);
+    ovX.fillStyle='rgba(34,197,94,.22)';
+    ovX.fill();
+    ovX.strokeStyle='#22c55e';
+    ovX.lineWidth=1.5;
+    ovX.stroke();
+
+    // Bright front-edge bar (shows which side is forward)
+    ovX.beginPath();
+    ovX.moveTo(half, -half);
+    ovX.lineTo(half,  half);
+    ovX.strokeStyle='#4ade80';
+    ovX.lineWidth=3;
+    ovX.stroke();
+
+    // Direction arrow from centre toward front
+    const arrowL = half * 1.7;
+    const tipX = arrowL, tipY = 0;
+    const w = 0.42, wL = half * 0.55;
+    ovX.beginPath();
+    ovX.moveTo(0,0); ovX.lineTo(tipX, tipY);
+    ovX.strokeStyle='#86efac'; ovX.lineWidth=2.5; ovX.lineCap='round'; ovX.stroke();
+
+    ovX.beginPath();
+    ovX.moveTo(tipX,tipY);
+    ovX.lineTo(tipX - Math.cos(w)*wL, -Math.sin(w)*wL);
+    ovX.moveTo(tipX,tipY);
+    ovX.lineTo(tipX - Math.cos(w)*wL,  Math.sin(w)*wL);
+    ovX.lineWidth=2; ovX.stroke();
+
+    ovX.restore();
+
+    const deg = (theta*180/Math.PI).toFixed(1);
+    document.getElementById('hpose').textContent =
+      `x=${robot.x.toFixed(2)}  y=${robot.y.toFixed(2)}  θ=${deg}°`;
+    document.getElementById('s-x').textContent = robot.x.toFixed(3)+' m';
+    document.getElementById('s-y').textContent = robot.y.toFixed(3)+' m';
+    document.getElementById('s-h').textContent = deg+'°';
+  }
+
+  requestAnimationFrame(render);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ZOOM / PAN
+// ═══════════════════════════════════════════════════════════════════════════
+function zoomBy(factor, px, py) {
+  const nz = Math.max(0.2, Math.min(50, viewZoom*factor));
+  if (px===undefined) { px=wrap.clientWidth/2; py=wrap.clientHeight/2; }
+  viewPan.x = px - (px-viewPan.x)*(nz/viewZoom);
+  viewPan.y = py - (py-viewPan.y)*(nz/viewZoom);
+  viewZoom  = nz;
+  drawMap();
+}
+function zoomReset() { fitToView(); }
+
+// All pointer events go on `wrap` — ovC has pointer-events:none (overlay only)
+wrap.addEventListener('wheel', e => {
+  if (e.target.closest && e.target.closest('#goal-panel,#zoom-btns')) return;
+  e.preventDefault();
+  const r = wrap.getBoundingClientRect();
+  zoomBy(e.deltaY<0?1.15:0.87, e.clientX-r.left, e.clientY-r.top);
+}, {passive:false});
+
+wrap.addEventListener('mousedown', e => {
+  // Ignore presses that start on overlay UI (goal panel, zoom buttons, badge) —
+  // otherwise the map pans / a goal gets plotted while using those controls.
+  if (e.target.closest && e.target.closest('#goal-panel,#zoom-btns,#edit-badge')) return;
+  if (e.button===0) {
+    isDragging=true;
+    dragStart={x:e.clientX, y:e.clientY};
+    panStart={x:viewPan.x, y:viewPan.y};
+    wrap.style.cursor='grabbing';
+  }
+});
+window.addEventListener('mousemove', e => {
+  if (!isDragging) {
+    // Hover: show tooltip near station
+    if (mapMeta && stationList.length) {
+      const r = wrap.getBoundingClientRect();
+      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      // Only show tooltip when mouse is inside the map area
+      if (mx >= 0 && my >= 0 && mx <= wrap.clientWidth && my <= wrap.clientHeight) {
+        const hit = findStationAt(mx, my, editMode ? 18 : 14);
+        if (hit) showTooltip(hit, e.clientX, e.clientY);
+        else hideTooltip();
+      } else hideTooltip();
+    }
+    return;
+  }
+  viewPan.x = panStart.x + (e.clientX-dragStart.x);
+  viewPan.y = panStart.y + (e.clientY-dragStart.y);
+  drawMap();
+});
+window.addEventListener('mouseup', e => {
+  if (!isDragging) return;
+  isDragging = false;
+  wrap.style.cursor = 'crosshair';
+  const dx = Math.abs(e.clientX-dragStart.x);
+  const dy = Math.abs(e.clientY-dragStart.y);
+  if (dx < 4 && dy < 4 && mapMeta) {
+    const r = wrap.getBoundingClientRect();
+    const cx = e.clientX-r.left, cy = e.clientY-r.top;
+    // Only act on clicks inside the map wrap
+    if (cx < 0 || cy < 0 || cx > wrap.clientWidth || cy > wrap.clientHeight) return;
+    if (editMode) {
+      // Stations tab: click a pin to edit, or empty space to add a new pin
+      // (location + orientation are set in the dialog).
+      const hit = findStationAt(cx, cy, 18);
+      if (hit) openEditDialog(hit);
+      else { const {mx,my}=c2m(cx,cy); openPlacementDialog(mx,my); }
+    }
+    // Nav mode: left-click does nothing. Use a station button, or right-click
+    // for a quick go-to-point.
+  }
+});
+
+// Right-click on the map: quick goal facing the travel direction (no heading step)
+wrap.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  if (!mapMeta || editMode) return;
+  if (e.target.closest && e.target.closest('#goal-panel,#zoom-btns')) return;
+  const r = wrap.getBoundingClientRect();
+  const {mx,my} = c2m(e.clientX-r.left, e.clientY-r.top);
+  const yaw = robot ? Math.atan2(my-robot.y, mx-robot.x) : 0;
+  sendGoal(mx, my, yaw, null);
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TOOLTIP
+// ═══════════════════════════════════════════════════════════════════════════
+const tooltip = document.getElementById('stn-tooltip');
+function showTooltip(st, clientX, clientY) {
+  tooltip.style.display = 'block';
+  tooltip.style.left = (clientX+14)+'px';
+  tooltip.style.top  = (clientY-10)+'px';
+  document.getElementById('tt-name').textContent = st.name;
+  document.getElementById('tt-info').textContent =
+    `x=${st.x.toFixed(2)} y=${st.y.toFixed(2)}` +
+    (st.tagId ? `  tag:${st.tagId}` : '');
+  document.getElementById('tt-hint').textContent =
+    editMode ? 'Click to edit/delete' : 'Click "Go" to navigate';
+}
+function hideTooltip() { tooltip.style.display='none'; }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ROS CONNECTION
+// ═══════════════════════════════════════════════════════════════════════════
+const ros = new ROSLIB.Ros({url: WS_URL});
+
+ros.on('connection', () => {
+  document.getElementById('hconn-dot').className  = 'ok';
+  document.getElementById('hconn-lbl').textContent = 'Connected';
+  subscribe();
+  // Pre-advertise command publishers so the FIRST goal/stop isn't dropped while
+  // the ROS publisher is still matching its subscriber (roslibjs lazy-advertise).
+  // Without this, the first "Start" click is lost and you have to click twice.
+  setTimeout(() => {
+    try { goalPub.advertise(); navCancelPub.advertise(); velPub.advertise(); } catch(e){}
+  }, 300);
+});
+ros.on('error', () => {
+  document.getElementById('hconn-dot').className  = 'err';
+  document.getElementById('hconn-lbl').textContent = 'Error';
+});
+ros.on('close', () => {
+  document.getElementById('hconn-dot').className  = '';
+  document.getElementById('hconn-lbl').textContent = 'Reconnecting…';
+  setTimeout(() => { try { ros.connect(WS_URL); } catch(e){} }, 3000);
+});
+
+function subscribe() {
+  new ROSLIB.Topic({ros, name:'/map',
+    messageType:'nav_msgs/OccupancyGrid', throttle_rate:2000})
+    .subscribe(msg => buildMap(msg));
+
+  new ROSLIB.Topic({ros, name:'/robot_pose',
+    messageType:'geometry_msgs/PoseStamped'})
+    .subscribe(msg => {
+      const q = msg.pose.orientation;
+      robot = {
+        x:    msg.pose.position.x,
+        y:    msg.pose.position.y,
+        theta:Math.atan2(2*(q.w*q.z+q.x*q.y),1-2*(q.y*q.y+q.z*q.z)),
+      };
+    });
+
+  new ROSLIB.Topic({ros, name:'/scan',
+    messageType:'sensor_msgs/LaserScan', throttle_rate:150})
+    .subscribe(msg => {
+      if (!showLidar || !robot) { scanPts=[]; return; }
+      const pts=[], step=4;
+      for (let i=0; i<msg.ranges.length; i+=step) {
+        const r=msg.ranges[i];
+        if (r<msg.range_min||r>msg.range_max||!isFinite(r)) continue;
+        const a=msg.angle_min+i*msg.angle_increment+robot.theta;
+        const maxR=Math.min(msg.range_max,12);
+        pts.push({
+          x:robot.x+r*Math.cos(a), y:robot.y+r*Math.sin(a),
+          alpha:0.3+0.65*(1-r/maxR),
+        });
+      }
+      scanPts=pts;
+    });
+
+  new ROSLIB.Topic({ros, name:'/nav_status', messageType:'std_msgs/String'})
+    .subscribe(msg => setNavState(msg.data));
+
+  new ROSLIB.Topic({ros, name:'/actuator/dock_state', messageType:'std_msgs/String'})
+    .subscribe(msg => {
+      const el=document.getElementById('s-dock');
+      el.textContent=msg.data;
+      el.className='sval '+(msg.data==='DOCKED'?'ok':'warn');
+    });
+
+  new ROSLIB.Topic({ros, name:'/actuator/raw_line', messageType:'std_msgs/String'})
+    .subscribe(msg => {
+      const el=document.getElementById('s-servo'), raw=msg.data;
+      if (raw==='LOCK_DONE'||(raw.includes('LOCKED')&&!raw.includes('UNLOCKED')))
+        { el.textContent='LOCKED'; el.className='sval ok'; }
+      else if (raw==='UNLOCK_DONE'||raw.includes('UNLOCKED'))
+        { el.textContent='UNLOCKED'; el.className='sval dim'; }
+    });
+
+  // Motor bridge status + ticks
+  new ROSLIB.Topic({ros, name:'/motor_status', messageType:'std_msgs/String'})
+    .subscribe(msg => {
+      const raw = msg.data;
+      const badge = document.getElementById('motor-status-badge');
+      if (raw === 'PONG' || raw === 'MOTOR_READY' || raw === 'VEL_OK' || raw === 'STOPPED') {
+        badge.className = 'mstatus-ok'; badge.textContent = 'Motor bridge: ' + raw;
+      } else if (raw.startsWith('TIMEOUT_STOP') || raw.startsWith('ERR')) {
+        badge.className = 'mstatus-off'; badge.textContent = raw;
+      } else if (raw.startsWith('TEST_OK') || raw.startsWith('TESTING') || raw.startsWith('SIGN_OK')) {
+        badge.className = 'mstatus-ok'; badge.textContent = raw;
+      } else if (raw.startsWith('CONFIG_')) {
+        badge.className = 'mstatus-ok'; badge.textContent = 'Config received';
+      }
+    });
+
+  new ROSLIB.Topic({ros, name:'/motor_ticks', messageType:'std_msgs/String'})
+    .subscribe(msg => {
+      const parts = msg.data.split(',');
+      if (parts.length === 5) {
+        document.getElementById('tick-fl').textContent = parts[1];
+        document.getElementById('tick-fr').textContent = parts[2];
+        document.getElementById('tick-rl').textContent = parts[3];
+        document.getElementById('tick-rr').textContent = parts[4];
+        // Light up wheel dots based on tick activity
+        const vals = [parseInt(parts[1]),parseInt(parts[2]),parseInt(parts[3]),parseInt(parts[4])];
+        ['fl','fr','rl','rr'].forEach((w,i) => {
+          const dot = document.getElementById('wd-'+w);
+          if (dot) dot.style.background = vals[i] !== 0 ? '#22c55e' : '#333';
+        });
+      }
+    });
+
+  // Send initial PING to check motor bridge
+  setTimeout(() => sendMotorCmd('PING'), 1500);
+
+  // ── Obstacle state ──────────────────────────────────────────────────────
+  new ROSLIB.Topic({ros, name:'/obstacle_state', messageType:'std_msgs/String'})
+    .subscribe(msg => {
+      const banner = document.getElementById('obstacle-banner');
+      const state  = msg.data;
+      obsState = state;
+      if (state === 'DANGER') {
+        banner.style.background = '#ef4444';
+        banner.style.color      = '#fff';
+        banner.textContent      = '⛔ DANGER — obstacle ahead!';
+      } else if (state === 'WARNING') {
+        banner.style.background = '#f59e0b';
+        banner.style.color      = '#000';
+        banner.textContent      = '⚠️ WARNING — obstacle near';
+      } else {
+        banner.style.background = '#22c55e22';
+        banner.style.color      = '#22c55e';
+        banner.textContent      = '✓ CLEAR';
+      }
+    });
+
+  new ROSLIB.Topic({ros, name:'/obstacle_dist', messageType:'std_msgs/Float32'})
+    .subscribe(msg => {
+      const v = msg.data;
+      document.getElementById('obstacle-dist').textContent =
+        isFinite(v) && v < 99 ? v.toFixed(2) : '—';
+    });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PUBLISHERS
+// ═══════════════════════════════════════════════════════════════════════════
+const goalPub    = new ROSLIB.Topic({ros, name:'/goal_pose',
+  messageType:'geometry_msgs/PoseStamped'});
+const velPub     = new ROSLIB.Topic({ros, name:'/cmd_vel',
+  messageType:'geometry_msgs/Twist'});
+const navCancelPub = new ROSLIB.Topic({ros, name:'/nav_cancel',
+  messageType:'std_msgs/Bool'});
+const navSpeedPub    = new ROSLIB.Topic({ros, name:'/nav_speed',
+  messageType:'std_msgs/Float32'});
+const navRotSpeedPub = new ROSLIB.Topic({ros, name:'/nav_rot_speed',
+  messageType:'std_msgs/Float32'});
+
+function applyNavSpeed() {
+  const v = parseFloat(document.getElementById('nav-speed-slider').value);
+  document.getElementById('nav-speed-val').textContent = v.toFixed(2);
+  navSpeedPub.publish(new ROSLIB.Message({data: v}));
+}
+
+function applyNavRotSpeed() {
+  const v = parseFloat(document.getElementById('nav-rot-slider').value);
+  document.getElementById('nav-rot-val').textContent = v.toFixed(2);
+  navRotSpeedPub.publish(new ROSLIB.Message({data: v}));
+}
+
+function sendGoal(mx, my, yaw, tagId) {
+  goalPub.publish(new ROSLIB.Message({
+    header:{frame_id:tagId?`tag:${tagId}`:'map', stamp:{sec:0,nanosec:0}},
+    pose:{
+      position:{x:mx,y:my,z:0},
+      orientation:{x:0,y:0,z:Math.sin((yaw||0)/2),w:Math.cos((yaw||0)/2)},
+    },
+  }));
+  goalMark={x:mx,y:my,yaw:(yaw||0)};
+  document.getElementById('goal-lbl').textContent = `→ (${mx.toFixed(2)}, ${my.toFixed(2)})`;
+}
+
+// Goal-heading panel was removed — orientation is set only on station pins.
+// Kept as a null-safe no-op since eStop()/setEditMode() still call it.
+function cancelGoal() { pendingGoal = null; }
+
+function publishVel(lx, az) {
+  velPub.publish(new ROSLIB.Message({
+    linear:{x:lx,y:0,z:0}, angular:{x:0,y:0,z:az},
+  }));
+  const lbl=[];
+  if (Math.abs(lx)>.001) lbl.push(lx>0?`fwd ${lx.toFixed(2)}`:`rev ${Math.abs(lx).toFixed(2)}`);
+  if (Math.abs(az)>.001) lbl.push(az>0?'↺':'↻');
+  document.getElementById('vel-display').textContent = lbl.length?lbl.join(' '):'stopped';
+}
+
+function eStop() {
+  stopDrive();
+  navCancelPub.publish(new ROSLIB.Message({data:true}));   // halt goal_nav_server
+  for (let i=0;i<5;i++) publishVel(0,0);
+  goalMark=null; clearActiveStnBtn(); cancelGoal();
+  setNavState('STOPPED');
+  document.getElementById('goal-lbl').textContent='';
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// NAV STATUS
+// ═══════════════════════════════════════════════════════════════════════════
+const STATE_CLS = {
+  IDLE:'dim', NAVIGATING:'ok', CREEPING:'warn', SPINNING:'warn',
+  CENTERING:'warn', APPROACHING:'ok', UNDER_FRAME:'ok', BACKING_UP:'ok', STOPPED:'err',
+};
+function setNavState(s) {
+  const el=document.getElementById('s-nav');
+  el.textContent=s; el.className='sval '+(STATE_CLS[s]||'dim');
+  if (s==='IDLE'||s==='STOPPED') clearActiveStnBtn();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STATION MANAGEMENT
+// ═══════════════════════════════════════════════════════════════════════════
+function findStationAt(cx, cy, threshold) {
+  for (const st of stationList) {
+    const pinH=22, pinR=7;
+    const {cx:sx, cy:sy} = m2c(st.x, st.y);
+    // Check pin circle area (cx, cy - pinH + pinR)
+    const px=sx, py=sy-pinH+pinR;
+    if (Math.hypot(cx-px, cy-py) <= (threshold||15)) return st;
+  }
+  return null;
+}
+
+function renderStationButtons() {
+  const el = document.getElementById('stn-nav-list');
+  if (!stationList.length) {
+    el.innerHTML='<span style="color:var(--muted);font-size:.75rem">No stations. Open the Stations tab to add them.</span>';
+  } else {
+    el.innerHTML = stationList.map(st => `
+      <button class="stn-btn${st.id===selectedNavStationId?' active':''}" id="stn-navbtn-${st.id}" onclick="selectNavStation('${st.id}')">
+        <span class="stn-dot" style="background:${st.color}"></span>
+        ${escHtml(st.name)}
+        ${st.tagId ? `<span class="stn-tag">tag:${st.tagId}</span>` : ''}
+      </button>`).join('');
+  }
+  renderStationEditList();
+}
+
+// Selecting a station no longer auto-navigates — it just arms the Start button.
+let selectedNavStationId = null;
+function selectNavStation(id) {
+  const st = stationList.find(s=>s.id===id);
+  if (!st) return;
+  selectedNavStationId = id;
+  document.querySelectorAll('#stn-nav-list .stn-btn').forEach(b=>b.classList.remove('active'));
+  const btn = document.getElementById('stn-navbtn-'+id);
+  if (btn) btn.classList.add('active');
+  document.getElementById('goal-lbl').textContent = `Selected: ${st.name} — press ▶ Start`;
+}
+function startNav() {
+  if (!selectedNavStationId) { appendLog('Pick a station first, then press Start.'); return; }
+  const st = stationList.find(s=>s.id===selectedNavStationId);
+  if (!st) { appendLog('Selected station no longer exists.'); return; }
+  sendGoal(st.x, st.y, st.yaw||0, st.tagId||null);
+  document.getElementById('goal-lbl').textContent = '→ '+st.name;
+  appendLog(`Navigating to ${st.name}`);
+}
+function stopNav() {
+  navCancelPub.publish(new ROSLIB.Message({data:true}));
+  for (let i=0;i<5;i++) publishVel(0,0);
+  goalMark = null;
+  setNavState('STOPPED');
+  appendLog('Navigation stopped.');
+}
+
+// Editable list shown in the Stations tab (click a row to edit/delete).
+function renderStationEditList() {
+  const el = document.getElementById('stn-edit-list');
+  if (!el) return;
+  if (!stationList.length) {
+    el.innerHTML='<span style="color:var(--muted);font-size:.75rem">No stations yet — click the map to add one.</span>';
+    return;
+  }
+  el.innerHTML = stationList.map(st => `
+    <button class="stn-btn" onclick="openEditDialog(stationList.find(s=>s.id==='${st.id}'))">
+      <span class="stn-dot" style="background:${st.color}"></span>
+      ${escHtml(st.name)}
+      <span class="stn-tag">${Math.round((st.yaw||0)*180/Math.PI)}°</span>
+      ${st.tagId ? `<span class="stn-tag">tag:${st.tagId}</span>` : ''}
+    </button>`).join('');
+}
+
+function goStation(id) {
+  const st = stationList.find(s=>s.id===id);
+  if (!st) return;
+  sendGoal(st.x, st.y, st.yaw||0, st.tagId||null);
+  clearActiveStnBtn();
+  activeStnBtnId = id;
+  const btn = document.getElementById('stn-navbtn-'+id);
+  if (btn) btn.classList.add('active');
+  document.getElementById('goal-lbl').textContent = '→ '+st.name;
+}
+
+function clearActiveStnBtn() {
+  if (activeStnBtnId) {
+    const b=document.getElementById('stn-navbtn-'+activeStnBtnId);
+    if (b) b.classList.remove('active');
+    activeStnBtnId=null;
+  }
+}
+
+async function loadStationsForMap(mapName) {
+  if (!mapName) return;
+  try {
+    const res = await fetch(`${API}/api/maps/${encodeURIComponent(mapName)}/stations`);
+    const data = await res.json();
+    stationList = Array.isArray(data) ? data : [];
+    activeMapName = mapName;
+    renderStationButtons();
+    if (mapMeta && stationList.length) fitToView();
+  } catch(e) {
+    console.warn('loadStations failed:', e);
+  }
+}
+
+async function saveStations() {
+  if (!activeMapName) { alert('No active map — start or load a map first.'); return; }
+  try {
+    await fetch(`${API}/api/maps/${encodeURIComponent(activeMapName)}/stations`, {
+      method:'PUT', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(stationList),
+    });
+    appendLog(`Stations saved to ${activeMapName} (${stationList.length} points)`);
+    loadMapList();
+  } catch(e) {
+    appendLog('ERROR saving stations: '+e);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STATION EDITOR
+// ═══════════════════════════════════════════════════════════════════════════
+// Edit mode is now driven entirely by the active tab (the Stations tab).
+function setEditMode(on) {
+  editMode = on;
+  document.getElementById('edit-badge').classList.toggle('show', on);
+  document.getElementById('map-hint').textContent = on
+    ? 'STATIONS MODE — click empty area to add  |  click a pin to edit/delete'
+    : 'Wheel: zoom  |  Drag: pan  |  Right-click: go to point';
+  selectedStnId = null;
+  cancelGoal();
+}
+
+let pendingColor = '#f59e0b';
+
+// ── Station heading control (number + slider + compass, kept in sync) ──────
+// prefix is 'sd' (place dialog) or 'sed' (edit dialog).
+function stnSetYaw(prefix, deg) {
+  deg = Math.round(deg || 0);
+  while (deg > 180) deg -= 360;
+  while (deg < -180) deg += 360;
+  const num = document.getElementById(prefix+'-yaw');
+  const sld = document.getElementById(prefix+'-yaw-slider');
+  const ndl = document.getElementById(prefix+'-needle');
+  if (num) num.value = deg;
+  if (sld) sld.value = deg;
+  // Map yaw is CCW-positive with 0°=right; CSS rotate is CW-positive → negate.
+  if (ndl) ndl.style.transform = `translate(-50%,-50%) rotate(${-deg}deg)`;
+}
+function stnYawNum(prefix)    { stnSetYaw(prefix, parseFloat(document.getElementById(prefix+'-yaw').value)); }
+function stnYawSlider(prefix) { stnSetYaw(prefix, parseFloat(document.getElementById(prefix+'-yaw-slider').value)); }
+function stnRotate(prefix, d) { stnSetYaw(prefix, (parseFloat(document.getElementById(prefix+'-yaw').value) || 0) + d); }
+
+function openPlacementDialog(mx, my) {
+  pendingPlacement = {mx, my};
+  document.getElementById('sd-name').value = '';
+  document.getElementById('sd-tag').value = '';
+  // Default heading: face along travel from the robot toward this point.
+  const defYaw = robot ? Math.atan2(my - robot.y, mx - robot.x) : 0;
+  stnSetYaw('sd', defYaw*180/Math.PI);
+  pendingColor = '#f59e0b';
+  document.querySelectorAll('#sd-colors .swatch').forEach(s => {
+    s.classList.toggle('selected', s.dataset.color===pendingColor);
+  });
+  document.getElementById('stn-dialog').classList.add('show');
+  setTimeout(() => document.getElementById('sd-name').focus(), 100);
+}
+
+function closeStationDialog() {
+  document.getElementById('stn-dialog').classList.remove('show');
+  pendingPlacement = null;
+}
+
+function selectColor(el) {
+  document.querySelectorAll('#sd-colors .swatch').forEach(s=>s.classList.remove('selected'));
+  el.classList.add('selected');
+  pendingColor = el.dataset.color;
+}
+
+function confirmPlacement() {
+  if (!pendingPlacement) return;
+  const name = document.getElementById('sd-name').value.trim() || 'Station';
+  const tagVal = parseInt(document.getElementById('sd-tag').value);
+  const yawDeg = parseFloat(document.getElementById('sd-yaw').value);
+  stationList.push({
+    id: 'stn_'+(Date.now()),
+    name,
+    x: pendingPlacement.mx,
+    y: pendingPlacement.my,
+    yaw: isNaN(yawDeg) ? 0 : yawDeg*Math.PI/180,
+    color: pendingColor,
+    tagId: isNaN(tagVal) ? null : tagVal,
+  });
+  closeStationDialog();
+  renderStationButtons();
+  saveStations();
+}
+
+// Edit existing station
+let editingStationId = null;
+let editPendingColor = '#f59e0b';
+let editPendingPose  = null;   // {x,y} staged by "Use robot pose" in the edit dialog
+
+// Capture the robot's CURRENT actual pose (x, y, heading) into a station dialog.
+function useRobotPose(which) {
+  if (!robot) { appendLog('Robot pose unknown — is the pose broadcaster running?'); return; }
+  const yawDeg = (robot.theta*180/Math.PI).toFixed(0);
+  if (which === 'place') {
+    if (pendingPlacement) { pendingPlacement.mx = robot.x; pendingPlacement.my = robot.y; }
+    stnSetYaw('sd', robot.theta*180/Math.PI);
+    appendLog(`Captured robot pose: (${robot.x.toFixed(2)}, ${robot.y.toFixed(2)}) @ ${yawDeg}°`);
+  } else {
+    editPendingPose = {x: robot.x, y: robot.y};
+    stnSetYaw('sed', robot.theta*180/Math.PI);
+    appendLog(`Captured robot pose: (${robot.x.toFixed(2)}, ${robot.y.toFixed(2)}) @ ${yawDeg}° (saves on Save)`);
+  }
+}
+
+function openEditDialog(st) {
+  editingStationId = st.id;
+  editPendingPose  = null;
+  document.getElementById('sed-name').value = st.name;
+  document.getElementById('sed-tag').value  = st.tagId || '';
+  stnSetYaw('sed', (st.yaw||0)*180/Math.PI);
+  editPendingColor = st.color;
+  document.querySelectorAll('#sed-colors .swatch').forEach(s => {
+    s.classList.toggle('selected', s.dataset.color===st.color);
+  });
+  document.getElementById('sedit-dialog').classList.add('show');
+  setTimeout(() => document.getElementById('sed-name').focus(), 100);
+}
+
+function selectEditColor(el) {
+  document.querySelectorAll('#sed-colors .swatch').forEach(s=>s.classList.remove('selected'));
+  el.classList.add('selected');
+  editPendingColor = el.dataset.color;
+}
+
+function closeEditDialog() {
+  document.getElementById('sedit-dialog').classList.remove('show');
+  editingStationId = null;
+}
+
+function confirmEdit() {
+  const st = stationList.find(s=>s.id===editingStationId);
+  if (!st) { closeEditDialog(); return; }
+  st.name  = document.getElementById('sed-name').value.trim() || st.name;
+  st.color = editPendingColor;
+  const tagVal = parseInt(document.getElementById('sed-tag').value);
+  st.tagId = isNaN(tagVal) ? null : tagVal;
+  const yawDeg = parseFloat(document.getElementById('sed-yaw').value);
+  if (!isNaN(yawDeg)) st.yaw = yawDeg*Math.PI/180;
+  // If "Use robot pose" was clicked, the captured x/y is staged here.
+  if (editPendingPose) { st.x = editPendingPose.x; st.y = editPendingPose.y; editPendingPose = null; }
+  closeEditDialog();
+  renderStationButtons();
+  saveStations();
+}
+
+function deleteSelectedStation() {
+  if (!editingStationId) { closeEditDialog(); return; }
+  stationList = stationList.filter(s=>s.id!==editingStationId);
+  closeEditDialog();
+  renderStationButtons();
+  saveStations();
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// DISPLAY TOGGLES
+// ═══════════════════════════════════════════════════════════════════════════
+function toggleLidar()    { showLidar=!showLidar; document.getElementById('tog-lidar').classList.toggle('on',showLidar); if(!showLidar)scanPts=[]; }
+function toggleStations() { showStations=!showStations; document.getElementById('tog-stn').classList.toggle('on',showStations); }
+function toggleGoal()     { showGoal=!showGoal; document.getElementById('tog-goal').classList.toggle('on',showGoal); }
+
+let obsEnabled = true;
+const obsEnablePub = new ROSLIB.Topic({ros, name:'/obstacle_enable', messageType:'std_msgs/Bool'});
+function toggleObstacle() {
+  obsEnabled = !obsEnabled;
+  document.getElementById('tog-obstacle').classList.toggle('on', obsEnabled);
+  obsEnablePub.publish(new ROSLIB.Message({data: obsEnabled}));
+}
+
+function updateObsRange() {
+  obsStopDist = parseFloat(document.getElementById('obs-stop-slider').value);
+  obsWarnDist = parseFloat(document.getElementById('obs-warn-slider').value);
+  document.getElementById('obs-stop-val').textContent = obsStopDist.toFixed(2);
+  document.getElementById('obs-warn-val').textContent = obsWarnDist.toFixed(2);
+}
+
+const obsParamPub   = new ROSLIB.Topic({ros, name:'/obstacle_params',      messageType:'std_msgs/String'});
+const obsFrontPub   = new ROSLIB.Topic({ros, name:'/obstacle_front_angle', messageType:'std_msgs/Float32'});
+const obsWaitPub    = new ROSLIB.Topic({ros, name:'/obstacle_wait_time',   messageType:'std_msgs/Float32'});
+function applyObsWait() {
+  const v = parseFloat(document.getElementById('obs-wait-slider').value);
+  document.getElementById('obs-wait-val').textContent = v.toFixed(1);
+  obsWaitPub.publish(new ROSLIB.Message({data: v}));
+}
+function applyObsRange() {
+  const stop = parseFloat(document.getElementById('obs-stop-slider').value).toFixed(2);
+  const warn = parseFloat(document.getElementById('obs-warn-slider').value).toFixed(2);
+  obsParamPub.publish(new ROSLIB.Message({data: `stop=${stop},warn=${warn}`}));
+  appendLog(`Obstacle range set — stop: ${stop}m  warn: ${warn}m`);
+}
+
+function flipObsFront() {
+  // Toggle the monitored direction between scan 0° (forward) and π (reverse).
+  obsFrontAngle = Math.abs(obsFrontAngle) < 0.01 ? Math.PI : 0.0;
+  const deg = Math.round(obsFrontAngle * 180 / Math.PI);
+  document.getElementById('obs-front-val').textContent = `${deg}°`;
+  // obstacle_avoidance.py reads front= via /obstacle_params; goal_nav_server.py
+  // reads /obstacle_front_angle. Publish to both so they stay in sync.
+  const stop = parseFloat(document.getElementById('obs-stop-slider').value).toFixed(2);
+  const warn = parseFloat(document.getElementById('obs-warn-slider').value).toFixed(2);
+  obsParamPub.publish(new ROSLIB.Message({data: `stop=${stop},warn=${warn},front=${obsFrontAngle.toFixed(3)}`}));
+  obsFrontPub.publish(new ROSLIB.Message({data: obsFrontAngle}));
+  appendLog(`Detection direction set to ${deg}° (${deg===0?'forward':'reverse'})`);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TABS
+// ═══════════════════════════════════════════════════════════════════════════
+function showTab(name) {
+  const names=['status','drive','stations','system','maps'];
+  document.querySelectorAll('.tab-btn').forEach((b,i) => {
+    b.classList.toggle('active', names[i]===name);
+  });
+  document.querySelectorAll('.tab-panel').forEach(p => {
+    p.classList.remove('active');
+    p.style.display='none';
+  });
+  const el=document.getElementById('tab-'+name);
+  if (el) { el.style.display='flex'; el.classList.add('active'); }
+  // Edit mode is ON only while the Stations tab is open.
+  setEditMode(name==='stations');
+  if (name==='maps') loadMapList();
+  if (name==='stations') renderStationEditList();
+  // Entering Drive: preset manual speed 0.70 and rotation 1.0.
+  if (name==='drive') {
+    document.getElementById('sl-speed').value = 0.70;
+    document.getElementById('sl-rot').value   = 1.0;
+    updateSpeeds();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MANUAL DRIVE
+// ═══════════════════════════════════════════════════════════════════════════
+function updateSpeeds() {
+  linSpeed=parseFloat(document.getElementById('sl-speed').value);
+  rotSpeed=parseFloat(document.getElementById('sl-rot').value);
+  document.getElementById('lbl-speed').textContent=linSpeed.toFixed(2);
+  document.getElementById('lbl-rot').textContent=rotSpeed.toFixed(2);
+}
+
+function startDrive(lx, az) {
+  if (driveInterval) clearInterval(driveInterval);
+  cmdLx=lx; cmdAz=az;
+  publishVel(cmdLx,cmdAz);
+  driveInterval=setInterval(()=>publishVel(cmdLx,cmdAz),100);
+}
+function stopDrive() {
+  if (driveInterval) { clearInterval(driveInterval); driveInterval=null; }
+  cmdLx=0; cmdAz=0; publishVel(0,0);
+  document.querySelectorAll('.dkey').forEach(e=>e.classList.remove('pressed'));
+  document.getElementById('vel-display').textContent='stopped';
+}
+
+function dkDown(cmd) {
+  document.getElementById('drive-mode-badge').className='mode-badge mode-mapping';
+  document.getElementById('drive-mode-badge').textContent='MODE: MANUAL DRIVE';
+  const idMap={fwd:'dk-fwd',back:'dk-back',left:'dk-left',right:'dk-right'};
+  document.querySelectorAll('.dkey').forEach(e=>e.classList.remove('pressed'));
+  if (idMap[cmd]) document.getElementById(idMap[cmd]).classList.add('pressed');
+  switch(cmd) {
+    case 'fwd':   startDrive( linSpeed, 0); break;
+    case 'back':  startDrive(-linSpeed, 0); break;
+    case 'left':  startDrive(0,  rotSpeed); break;
+    case 'right': startDrive(0, -rotSpeed); break;
+  }
+}
+function dkUp() {
+  stopDrive();
+  document.getElementById('drive-mode-badge').className='mode-badge mode-stopped';
+  document.getElementById('drive-mode-badge').textContent='MODE: NAVIGATE';
+}
+
+const keyMap={'w':'fwd','arrowup':'fwd','s':'back','arrowdown':'back',
+               'a':'left','arrowleft':'left','d':'right','arrowright':'right'};
+let activeKey=null;
+document.addEventListener('keydown', e => {
+  if (['INPUT','TEXTAREA'].includes(e.target.tagName)) return;
+  if (e.repeat) return;
+  const cmd=keyMap[e.key.toLowerCase()];
+  if (cmd) { e.preventDefault(); activeKey=e.key.toLowerCase(); dkDown(cmd); }
+  if (e.key===' ') { e.preventDefault(); stopDrive(); }
+});
+document.addEventListener('keyup', e => {
+  if (keyMap[e.key.toLowerCase()]&&e.key.toLowerCase()===activeKey) { activeKey=null; dkUp(); }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MOTOR DIAGNOSTICS
+// ═══════════════════════════════════════════════════════════════════════════
+const motorCmdPub = new ROSLIB.Topic({
+  ros, name:'/motor_uart_command', messageType:'std_msgs/String'
+});
+
+function sendMotorCmd(cmd) {
+  motorCmdPub.publish(new ROSLIB.Message({data: cmd}));
+}
+
+let testSpeed = 0.5;
+let wheelTestInterval = null;
+// Track current motor signs (updated from CONFIG response)
+const motorSigns = { FL:1, FR:1, RL:1, RR:1 };
+
+function updateTestSpeed() {
+  testSpeed = parseFloat(document.getElementById('sl-test-speed').value);
+  document.getElementById('lbl-test-speed').textContent = testSpeed.toFixed(2);
+}
+
+function wheelTest(wheel, dir) {
+  const speed = (testSpeed * dir).toFixed(2);
+  sendMotorCmd(`TEST,${wheel},${speed}`);
+  // Highlight active button
+  const idFwd = `wt-${wheel.toLowerCase()}-fwd`;
+  const idBak = `wt-${wheel.toLowerCase()}-bak`;
+  document.getElementById(idFwd).classList.toggle('active',    dir > 0);
+  document.getElementById(idBak).classList.toggle('rev-active', dir < 0);
+  // Keep sending at 5 Hz (motor timeout is 1500 ms)
+  if (wheelTestInterval) clearInterval(wheelTestInterval);
+  wheelTestInterval = setInterval(() => sendMotorCmd(`TEST,${wheel},${speed}`), 200);
+}
+
+function wheelStop() {
+  if (wheelTestInterval) { clearInterval(wheelTestInterval); wheelTestInterval = null; }
+  sendMotorCmd('STOP');
+  document.querySelectorAll('.wbtn').forEach(b => b.classList.remove('active','rev-active'));
+}
+
+function flipMotor(wheel) {
+  const current = motorSigns[wheel] || 1;
+  const newSign = current * -1;
+  motorSigns[wheel] = newSign;
+  sendMotorCmd(`SET_MOTOR_SIGN,${wheel},${newSign}`);
+  // Visual feedback
+  const badge = document.getElementById('motor-status-badge');
+  badge.className = 'mstatus-ok';
+  badge.textContent = `${wheel} sign flipped to ${newSign}`;
+}
+
+function setAxisSign(axis, sign) {
+  sendMotorCmd(`SET_${axis}_SIGN,${sign}`);
+  const posId = `sign-${axis.toLowerCase()}-pos`;
+  const negId = `sign-${axis.toLowerCase()}-neg`;
+  const posEl = document.getElementById(posId);
+  const negEl = document.getElementById(negId);
+  if (posEl) posEl.classList.toggle('active', sign > 0);
+  if (negEl) negEl.classList.toggle('active', sign < 0);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SYSTEM — polling & actions
+// ═══════════════════════════════════════════════════════════════════════════
+async function pollStatus() {
+  try {
+    const s = await fetch(`${API}/api/status`).then(r=>r.json());
+    sysMode = s.mode;
+
+    // Mode badge
+    const modeEl = document.getElementById('sys-mode-badge');
+    const modeMap = {
+      stopped:'mode-stopped', mapping:'mode-mapping',
+      localization:'mode-localization', starting:'mode-starting',
+    };
+    modeEl.className = 'mode-badge '+(modeMap[s.mode]||'mode-stopped');
+    modeEl.textContent = s.mode.toUpperCase();
+
+    // Active map
+    if (s.active_map) {
+      document.getElementById('sys-active-map').textContent = s.active_map;
+      if (s.active_map !== activeMapName) {
+        loadStationsForMap(s.active_map);
+      }
+    }
+
+    // Node dots
+    const nd = s.nodes || {};
+    const dot = (id, on) => {
+      const el=document.getElementById('nd-'+id);
+      if (el) { el.className='node-dot '+(on?'on':'off'); }
+    };
+    dot('lidar',     nd.lidar);
+    dot('rf2o',      nd.rf2o);
+    dot('slam',      nd.slam);
+    dot('rosbridge', nd.rosbridge);
+    dot('motor',     nd.motor);
+    dot('nav',       nd.nav);
+
+    // Active action label
+    const lbl=document.getElementById('sys-action-lbl');
+    lbl.textContent = s.active_action ? `⏳ ${s.active_action}…` : '';
+
+    // Logs
+    if (s.logs && s.logs.length) updateLogBox(s.logs);
+
+  } catch(e) { /* server not responding */ }
+}
+
+function updateLogBox(lines) {
+  const box = document.getElementById('log-box');
+  box.innerHTML = lines.map(l => {
+    const cls = l.includes('ERROR')||l.includes('error') ? 'log-err'
+               : l.includes('---')||l.startsWith('RAWI') ? 'log-ok' : '';
+    return `<div class="${cls}">${escHtml(l)}</div>`;
+  }).join('');
+  box.scrollTop = box.scrollHeight;
+}
+
+function appendLog(msg) {
+  const box=document.getElementById('log-box');
+  const div=document.createElement('div');
+  div.textContent=msg;
+  box.appendChild(div);
+  box.scrollTop=box.scrollHeight;
+}
+
+function clearLog() { document.getElementById('log-box').innerHTML=''; }
+
+async function doAction(action, params) {
+  document.getElementById('sys-action-lbl').textContent='⏳ '+action+'…';
+  try {
+    await fetch(`${API}/api/action`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({action, params}),
+    });
+  } catch(e) { appendLog('ERROR: '+e); }
+}
+
+function doStopAll() {
+  if (!confirm('Stop all ROS nodes?')) return;
+  doAction('stop_all', {});
+  showTab('system');
+}
+
+function doStartLocalization() {
+  const name = activeMapName || prompt('Map name to load:', 'school_map_backup');
+  if (!name) return;
+  openLocalizationDialog(name);
+}
+
+function doSaveMap() {
+  const name = activeMapName || prompt('Map name to save as:', 'school_map_backup');
+  if (!name) return;
+  doAction('save_map', {map_name: name});
+  showTab('system');
+}
+
+// Map dialog
+function openMappingDialog() {
+  mapDialogMode = 'mapping';
+  document.getElementById('md-title').textContent = 'New Mapping Session';
+  document.getElementById('md-lbl').textContent   = 'Map Name';
+  document.getElementById('md-name').value        = 'new_map';
+  document.getElementById('md-ok').textContent    = 'Start Mapping';
+  document.getElementById('map-dialog').classList.add('show');
+  setTimeout(()=>document.getElementById('md-name').focus(),100);
+}
+
+function openLocalizationDialog(mapName) {
+  mapDialogMode   = 'localization';
+  mapDialogTargetName = mapName;
+  document.getElementById('md-title').textContent = 'Start Localization';
+  document.getElementById('md-lbl').textContent   = 'Map to load';
+  document.getElementById('md-name').value        = mapName;
+  document.getElementById('md-ok').textContent    = 'Start Localization';
+  document.getElementById('map-dialog').classList.add('show');
+}
+
+function closeMapDialog() {
+  document.getElementById('map-dialog').classList.remove('show');
+}
+
+function confirmMapDialog() {
+  const name = document.getElementById('md-name').value.trim();
+  if (!name) { alert('Please enter a map name'); return; }
+  closeMapDialog();
+  if (mapDialogMode==='mapping') {
+    doAction('start_mapping', {map_name:name});
+    activeMapName = name;
+    stationList   = [];
+    renderStationButtons();
+  } else {
+    doAction('start_localization', {map_name:name});
+  }
+  showTab('system');
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MAP MANAGER
+// ═══════════════════════════════════════════════════════════════════════════
+async function loadMapList() {
+  const el = document.getElementById('map-list');
+  try {
+    const maps = await fetch(`${API}/api/maps`).then(r=>r.json());
+    if (!maps.length) {
+      el.innerHTML='<span style="color:var(--muted);font-size:.75rem">No saved maps yet.</span>';
+      return;
+    }
+    el.innerHTML = maps.map(m => `
+      <div class="map-item ${m.name===activeMapName?'active-map':''}">
+        <div class="map-name" title="${escHtml(m.name)}">${escHtml(m.name)}</div>
+        <div class="map-badges">
+          ${m.has_yaml?'<span class="badge badge-yaml">MAP</span>':''}
+          ${m.has_posegraph?'<span class="badge badge-pg">PG</span>':''}
+          ${m.has_stations?'<span class="badge badge-stn">STN</span>':''}
+        </div>
+        <div class="map-actions">
+          ${m.has_posegraph
+            ?`<button class="map-btn" onclick="openLocalizationDialog('${escHtml(m.name)}')" title="Start localization (pose graph loaded)">▶</button>`
+            :`<button class="map-btn" style="opacity:.6;color:var(--yellow)" onclick="openLocalizationDialog('${escHtml(m.name)}')" title="Start in mapping mode (no pose graph — save map after driving to create one)">▶~</button>`}
+          <button class="map-btn" onclick="loadMapStationsOnly('${escHtml(m.name)}')" title="Load stations">★</button>
+          <button class="map-btn danger" onclick="askDeleteMap('${escHtml(m.name)}')" title="Delete map">✕</button>
+        </div>
+      </div>`).join('');
+  } catch(e) {
+    el.innerHTML='<span style="color:var(--muted);font-size:.75rem">Could not load map list.</span>';
+  }
+}
+
+async function loadMapStationsOnly(name) {
+  await loadStationsForMap(name);
+  appendLog(`Loaded stations for "${name}" (${stationList.length} stations)`);
+}
+
+let deleteTargetMap = '';
+function askDeleteMap(name) {
+  deleteTargetMap = name;
+  document.getElementById('del-msg').textContent =
+    `Delete "${name}" and all its files? This cannot be undone.`;
+  document.getElementById('del-dialog').classList.add('show');
+}
+function closeDelDialog() {
+  document.getElementById('del-dialog').classList.remove('show');
+  deleteTargetMap='';
+}
+async function confirmDeleteMap() {
+  if (!deleteTargetMap) return;
+  await fetch(`${API}/api/maps/${encodeURIComponent(deleteTargetMap)}`, {method:'DELETE'});
+  closeDelDialog();
+  loadMapList();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════════════════
+updateSpeeds();
+requestAnimationFrame(render);
+pollStatus();
+setInterval(pollStatus, 3000);
+</script>
+</body>
+</html>

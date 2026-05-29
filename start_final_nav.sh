@@ -17,7 +17,7 @@ mkdir -p $LOG_DIR
 echo "Stopping old nodes..."
 sudo systemctl stop thesis_robot.service 2>/dev/null || true
 
-pkill -f sllidar || true
+pkill -f rplidar || true
 pkill -f rplidar || true
 pkill -f rf2o || true
 pkill -f amcl || true
@@ -33,7 +33,7 @@ sleep 2
 echo "Starting final navigation stack..."
 
 echo "1. Starting RPLIDAR A3..."
-ros2 launch sllidar_ros2 sllidar_a3_launch.py \
+ros2 launch rplidar_ros rplidar_a3_launch.py \
   > $LOG_DIR/lidar.log 2>&1 &
 LIDAR_PID=$!
 

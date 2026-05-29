@@ -19,23 +19,27 @@ MAP_OUT="/home/thesis/thesis_ws/maps/$MAP_NAME"
 
 echo "Stopping old nodes..."
 sudo systemctl stop thesis_robot.service 2>/dev/null || true
-pkill -f sllidar || true
-pkill -f rplidar || true
-pkill -f rf2o || true
-pkill -f slam_toolbox || true
+pkill -f rplidar_node      || true
+pkill -f rf2o_laser_odometry || true
+pkill -f slam_toolbox      || true
 pkill -f motor_uart_bridge || true
+pkill -f actuator_uart_bridge || true
 pkill -f static_transform_publisher || true
-pkill -f hybrid_lidar_bumper_guard || true
-pkill -f obstacle_cmd_vel_guard || true
-pkill -f lidar_virtual_bumper_guard || true
-pkill -f slam_wander || true
+pkill -f slam_wander       || true
+pkill -f goal_nav_server   || true
+# When MANAGED=1 (called from dashboard_server), keep rosbridge + pose_broadcaster
+if [ "${MANAGED:-0}" = "0" ]; then
+  pkill -f rosbridge       || true
+  pkill -f pose_broadcaster || true
+  pkill -f "http.server"   || true
+fi
 
 sleep 2
 
 echo "Starting mapping stack..."
 
 echo "1. Starting RPLIDAR A3..."
-ros2 launch sllidar_ros2 sllidar_a3_launch.py \
+ros2 launch rplidar_ros rplidar_a3_launch.py \
   > $LOG_DIR/lidar.log 2>&1 &
 LIDAR_PID=$!
 
@@ -75,9 +79,8 @@ SLAM_PID=$!
 
 sleep 3
 
+if [ "${NO_WANDER:-0}" = "0" ]; then
 echo "6. Starting autonomous wander (LiDAR-based exploration)..."
-# front_center_deg=0  → LiDAR mounted forward  (TF rotation = 0)
-# front_center_deg=180 → LiDAR mounted backward (TF rotation = 3.14159)
 ros2 run thesis_nav slam_wander \
   --ros-args \
   -p front_center_deg:=0.0 \
@@ -86,8 +89,29 @@ ros2 run thesis_nav slam_wander \
   -p turn_speed:=0.45 \
   > $LOG_DIR/slam_wander.log 2>&1 &
 WANDER_PID=$!
+else
+  echo "6. Skipping wander (NO_WANDER=1 — manual drive mode)"
+  WANDER_PID=""
+fi
 
 sleep 1
+
+# When run standalone (not from dashboard), start rosbridge + dashboard server
+if [ "${MANAGED:-0}" = "0" ]; then
+  echo "Starting rosbridge WebSocket server..."
+  ros2 launch rosbridge_server rosbridge_websocket_launch.xml \
+    > $LOG_DIR/rosbridge.log 2>&1 &
+  BRIDGE_PID=$!
+  sleep 2
+  echo "Starting pose broadcaster..."
+  python3 /home/raspi/rbot/RAWI-/pose_broadcaster.py \
+    > $LOG_DIR/pose_broadcaster.log 2>&1 &
+  POSE_PID=$!
+  echo "Starting dashboard server..."
+  ACTIVE_MAP="$MAP_NAME" python3 /home/raspi/rbot/RAWI-/dashboard_server.py \
+    > $LOG_DIR/dashboard.log 2>&1 &
+  DASH_PID=$!
+fi
 
 echo ""
 echo "=============================================="
@@ -119,6 +143,7 @@ cleanup() {
   echo "Stopping mapping stack..."
   kill $WANDER_PID 2>/dev/null || true
   kill $LIDAR_PID $TF_LASER_PID $TF_LASER_FRAME_PID $MOTOR_PID $RF2O_PID $SLAM_PID 2>/dev/null || true
+  kill ${BRIDGE_PID:-} ${POSE_PID:-} ${DASH_PID:-} 2>/dev/null || true
   echo "Stopped."
 }
 
