@@ -71,7 +71,7 @@ pkill -f map_server            || true
 pkill -f lifecycle_manager     || true
 pkill -f motor_uart_bridge     || true
 pkill -f actuator_uart_bridge  || true
-pkill -f goal_nav_server       || true
+# goal_nav_server + apriltag_detector are systemd services now — don't pkill them.
 pkill -f station_markers       || true
 pkill -f astar_frame_navigator || true
 pkill -f static_transform_publisher || true
@@ -90,7 +90,7 @@ echo "Starting localization + dashboard stack..."
 
 # ── 1. LiDAR ────────────────────────────────────────────────────────────────
 echo "  1. RPLIDAR A3..."
-ros2 launch rplidar_ros rplidar_a3_launch.py \
+ros2 launch rplidar_ros rplidar_a3_launch.py serial_port:=/dev/rplidar \
   > $LOG/lidar.log 2>&1 &
 LIDAR_PID=$!
 sleep 4
@@ -171,11 +171,13 @@ if [ "${MANAGED:-0}" = "0" ]; then
   DASH_PID=$!
 fi
 
-# ── Goal nav server ──────────────────────────────────────────────────────────
-echo "  10. Goal nav server (/goal_pose)..."
-python3 $SCRIPTS/goal_nav_server.py \
-  > $LOG/goal_nav_server.log 2>&1 &
-GOAL_PID=$!
+# ── AprilTag detector + Goal nav server ──────────────────────────────────────
+# These now run as systemd services (rawi-apriltag, rawi-goal-nav) so they
+# auto-start on boot and restart on crash — do NOT launch them here too or you
+# get duplicate /cmd_vel publishers and a :8081 port clash. Just make sure
+# they're up (harmless if already running).
+echo "  10. AprilTag detector + Goal nav (systemd services)..."
+sudo systemctl start rawi-apriltag.service rawi-goal-nav.service 2>/dev/null || true
 sleep 1
 
 # ── Print summary ────────────────────────────────────────────────────────────

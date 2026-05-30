@@ -39,7 +39,7 @@ sleep 2
 echo "Starting mapping stack..."
 
 echo "1. Starting RPLIDAR A3..."
-ros2 launch rplidar_ros rplidar_a3_launch.py \
+ros2 launch rplidar_ros rplidar_a3_launch.py serial_port:=/dev/rplidar \
   > $LOG_DIR/lidar.log 2>&1 &
 LIDAR_PID=$!
 

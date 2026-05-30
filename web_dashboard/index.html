@@ -236,6 +236,11 @@ header h1{font-size:.85rem;font-weight:700;color:var(--cyan);
   border-radius:5px;color:var(--text);font-size:1rem;cursor:pointer;flex-shrink:0}
 .rotbtn:hover{background:var(--border)}
 .modal-field input[type=number].yaw-num{width:60px;text-align:center}
+.atg{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.atg label{font-size:.7rem;color:var(--muted);flex:1}
+.atg input{width:90px;padding:5px 7px;background:#0e1117;border:1px solid var(--border);
+  border-radius:5px;color:var(--text);font-size:.78rem;outline:none}
+.atg input:focus{border-color:var(--accent)}
 .color-swatches{display:flex;gap:6px;flex-wrap:wrap}
 .swatch{width:24px;height:24px;border-radius:50%;cursor:pointer;
   border:2px solid transparent;transition:transform .1s}
@@ -324,6 +329,7 @@ header h1{font-size:.85rem;font-weight:700;color:var(--cyan);
     <button class="tab-btn active" onclick="showTab('status')">Status</button>
     <button class="tab-btn" onclick="showTab('drive')">Drive</button>
     <button class="tab-btn" onclick="showTab('stations')">Stations</button>
+    <button class="tab-btn" onclick="showTab('apriltag')">AprilTag</button>
     <button class="tab-btn" onclick="showTab('system')">System</button>
     <button class="tab-btn" onclick="showTab('maps')">Maps</button>
   </div>
@@ -577,6 +583,72 @@ header h1{font-size:.85rem;font-weight:700;color:var(--cyan);
         Switch to any other tab to stop editing.
       </div>
       <div id="stn-edit-list" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+  <!-- ── APRILTAG TAB (camera + docking calibration) ── -->
+  <div id="tab-apriltag" class="tab-panel">
+    <div class="card">
+      <div class="card-title">Camera</div>
+      <img id="atag-stream" alt="camera stream" style="width:100%;border-radius:6px;
+        background:#000;min-height:140px;object-fit:contain" />
+      <div style="font-size:.65rem;color:var(--muted);margin-top:4px">
+        Green box = detected tag, red dot = its centre, yellow line = image centre.
+        Centre the yellow line on the red dot, then it drives in until the tag
+        reaches the target size.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Live detection</div>
+      <div class="srow"><span class="slbl">Tag seen</span><span class="sval dim" id="at-seen">—</span></div>
+      <div class="srow"><span class="slbl">Tag ID</span><span class="sval info" id="at-id">—</span></div>
+      <div class="srow"><span class="slbl">Verify</span><span class="sval dim" id="at-verify">pick a station</span></div>
+      <div class="srow"><span class="slbl">Distance</span><span class="sval info" id="at-dist">—</span></div>
+      <div class="srow"><span class="slbl">Centre err</span><span class="sval info" id="at-err">—</span></div>
+      <div class="srow"><span class="slbl">Size px</span><span class="sval info" id="at-size">—</span></div>
+      <div class="srow"><span class="slbl">Dock</span><span class="sval dim" id="at-dock">—</span></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Detection calibration</div>
+      <div class="atg"><label>Camera index</label><input type="number" id="ad-cam" value="0" step="1"></div>
+      <div class="atg"><label>Width</label><input type="number" id="ad-w" value="640" step="16"></div>
+      <div class="atg"><label>Height</label><input type="number" id="ad-h" value="480" step="16"></div>
+      <div class="atg"><label>Tag size (m)</label><input type="number" id="ad-tagsz" value="0.10" step="0.005"></div>
+      <div class="atg"><label>fx (focal px, 0=auto)</label><input type="number" id="ad-fx" value="0" step="1"></div>
+      <div class="atg"><label>fy (0=auto)</label><input type="number" id="ad-fy" value="0" step="1"></div>
+      <div class="atg"><label>cx (0=auto)</label><input type="number" id="ad-cx" value="0" step="1"></div>
+      <div class="atg"><label>cy (0=auto)</label><input type="number" id="ad-cy" value="0" step="1"></div>
+      <div class="atg"><label>Detect rate (Hz)</label><input type="number" id="ad-rate" value="10" step="1"></div>
+      <div class="atg"><label>Decimate (1=best,2=faster)</label><input type="number" id="ad-dec" value="1.0" step="0.5"></div>
+      <div class="atg"><label>Detect hold (s, anti-flicker)</label><input type="number" id="ad-hold" value="0.8" step="0.1"></div>
+      <button class="btn-ok" style="width:100%;margin-top:6px;padding:7px" onclick="applyDetectParams()">Apply detection</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Docking calibration</div>
+      <div style="font-size:.64rem;color:var(--accent);margin-bottom:6px">
+        Docking uses the <b>Status tab → Nav speed &amp; Rotation speed</b> sliders
+        (same as Go-to-Station). Tune those for centering/forward speed.
+      </div>
+      <div class="atg"><label>Arrival pause (s)</label><input type="number" id="al-pause" value="3.0" step="0.5"></div>
+      <div class="atg"><label>Image centre X (px)</label><input type="number" id="al-cx" value="320" step="1"></div>
+      <div class="atg"><label>Centre tolerance (px)</label><input type="number" id="al-tol" value="22" step="1"></div>
+      <div class="atg"><label>Centre settle (ticks)</label><input type="number" id="al-settle" value="6" step="1"></div>
+      <div class="atg" style="align-items:center">
+        <label>Crawl-at size (px) — slows here</label>
+        <div style="display:flex;gap:6px;flex:1">
+          <input type="number" id="al-fit" value="220" step="5" style="flex:1">
+          <button class="rotbtn" style="width:auto;padding:0 8px;font-size:.68rem" onclick="captureFitSize()" title="Set to current live size">⤓ live</button>
+        </div>
+      </div>
+      <div class="atg"><label>Crawl band (± px)</label><input type="number" id="al-fit-tol" value="25" step="5"></div>
+      <div class="atg"><label>Max push (m, safety)</label><input type="number" id="al-maxpush" value="1.20" step="0.1"></div>
+      <div style="font-size:.62rem;color:var(--muted);margin-top:2px">Robot drives forward (steering on the tag) until the dock <b>limit switch</b> is pressed. "Crawl-at size" just slows it for the final push; "Max push" stops it if the switch never fires.</div>
+      <div class="tog-row" style="margin-top:6px"><span>Trigger actuator when aligned</span><div class="tog on" id="al-act-tog" onclick="toggleActuatorTrigger()"></div></div>
+      <div class="atg"><label>Actuator command</label><input type="text" id="al-actcmd" value="PICKUP"></div>
+      <button class="btn-ok" style="width:100%;margin-top:6px;padding:7px" onclick="applyAlignParams()">Apply docking</button>
     </div>
   </div>
 
@@ -1329,6 +1401,43 @@ function subscribe() {
       document.getElementById('obstacle-dist').textContent =
         isFinite(v) && v < 99 ? v.toFixed(2) : '—';
     });
+
+  // ── AprilTag live detection ──
+  new ROSLIB.Topic({ros, name:'/apriltag/info', messageType:'std_msgs/String'})
+    .subscribe(msg => { try { updateAtagInfo(JSON.parse(msg.data)); } catch(e){} });
+  new ROSLIB.Topic({ros, name:'/dock_status', messageType:'std_msgs/String'})
+    .subscribe(msg => {
+      const el = document.getElementById('at-dock'); if (!el) return;
+      el.textContent = msg.data;
+      el.className = 'sval ' + (msg.data.startsWith('ALIGNED') ? 'ok'
+                    : msg.data.startsWith('WRONG') ? 'err' : 'warn');
+    });
+}
+
+let atagLastSize = 0;
+function updateAtagInfo(info) {
+  const set = (id,txt,cls) => { const e=document.getElementById(id); if(e){e.textContent=txt; if(cls)e.className='sval '+cls;} };
+  if (!info.seen) {
+    set('at-seen','no','dim'); set('at-id','—'); set('at-dist','—');
+    set('at-err','—'); set('at-size','—');
+    set('at-verify','no tag','dim');
+    return;
+  }
+  atagLastSize = info.size_px || 0;
+  set('at-seen', info.held ? 'YES (held)' : 'YES', info.held ? 'warn' : 'ok');
+  set('at-id', String(info.id), 'info');
+  set('at-dist', (info.distance!=null?info.distance.toFixed(2):'—')+' m', 'info');
+  set('at-err', (info.err_px!=null?info.err_px.toFixed(0):'—')+' px', 'info');
+  const tgt = parseFloat(document.getElementById('al-fit').value)||0;
+  set('at-size', `${(info.size_px||0).toFixed(0)} / ${tgt.toFixed(0)} px`, 'info');
+  // Verify against the currently-selected station's expected tag
+  const st = stationList.find(s=>s.id===selectedNavStationId);
+  if (st && st.tagId) {
+    if (info.id === st.tagId) set('at-verify', `✓ ${st.name} (tag ${st.tagId})`, 'ok');
+    else set('at-verify', `✗ sees ${info.id}, expect ${st.tagId}`, 'err');
+  } else {
+    set('at-verify', 'select a station w/ tag', 'dim');
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1340,6 +1449,8 @@ const velPub     = new ROSLIB.Topic({ros, name:'/cmd_vel',
   messageType:'geometry_msgs/Twist'});
 const navCancelPub = new ROSLIB.Topic({ros, name:'/nav_cancel',
   messageType:'std_msgs/Bool'});
+const atagParamsPub = new ROSLIB.Topic({ros, name:'/apriltag/params',       messageType:'std_msgs/String'});
+const atagAlignPub  = new ROSLIB.Topic({ros, name:'/apriltag/align_params', messageType:'std_msgs/String'});
 const navSpeedPub    = new ROSLIB.Topic({ros, name:'/nav_speed',
   messageType:'std_msgs/Float32'});
 const navRotSpeedPub = new ROSLIB.Topic({ros, name:'/nav_rot_speed',
@@ -1396,7 +1507,7 @@ function eStop() {
 // NAV STATUS
 // ═══════════════════════════════════════════════════════════════════════════
 const STATE_CLS = {
-  IDLE:'dim', NAVIGATING:'ok', CREEPING:'warn', SPINNING:'warn',
+  IDLE:'dim', NAVIGATING:'ok', ARRIVED_PAUSE:'warn', CREEPING:'warn', SPINNING:'warn',
   CENTERING:'warn', APPROACHING:'ok', UNDER_FRAME:'ok', BACKING_UP:'ok', STOPPED:'err',
 };
 function setNavState(s) {
@@ -1728,11 +1839,41 @@ function flipObsFront() {
   appendLog(`Detection direction set to ${deg}° (${deg===0?'forward':'reverse'})`);
 }
 
+// ── AprilTag calibration ───────────────────────────────────────────────────
+let atagActuatorOn = true;
+function toggleActuatorTrigger() {
+  atagActuatorOn = !atagActuatorOn;
+  document.getElementById('al-act-tog').classList.toggle('on', atagActuatorOn);
+}
+function _v(id){ return document.getElementById(id).value; }
+function applyDetectParams() {
+  const p = [`camera_index=${_v('ad-cam')}`,`width=${_v('ad-w')}`,`height=${_v('ad-h')}`,
+    `tag_size=${_v('ad-tagsz')}`,`fx=${_v('ad-fx')}`,`fy=${_v('ad-fy')}`,
+    `cx=${_v('ad-cx')}`,`cy=${_v('ad-cy')}`,`detect_rate=${_v('ad-rate')}`,`quad_decimate=${_v('ad-dec')}`,`detect_hold=${_v('ad-hold')}`].join(',');
+  atagParamsPub.publish(new ROSLIB.Message({data: p}));
+  appendLog('AprilTag detection params applied');
+}
+function applyAlignParams() {
+  const p = [`dock_pause=${_v('al-pause')}`,`cam_center_x=${_v('al-cx')}`,`center_tol_px=${_v('al-tol')}`,
+    `center_settle=${_v('al-settle')}`,`target_fit_px=${_v('al-fit')}`,`fit_tol_px=${_v('al-fit-tol')}`,`approach_max=${_v('al-maxpush')}`,
+    `trigger_actuator=${atagActuatorOn?1:0}`,`actuator_cmd=${_v('al-actcmd')}`].join(',');
+  atagAlignPub.publish(new ROSLIB.Message({data: p}));
+  appendLog('AprilTag docking params applied');
+}
+function captureFitSize() {
+  if (atagLastSize > 0) {
+    document.getElementById('al-fit').value = Math.round(atagLastSize);
+    appendLog(`Target FIT size captured: ${Math.round(atagLastSize)} px — press Apply docking`);
+  } else {
+    appendLog('No tag visible — point the camera at the tag first.');
+  }
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // TABS
 // ═══════════════════════════════════════════════════════════════════════════
 function showTab(name) {
-  const names=['status','drive','stations','system','maps'];
+  const names=['status','drive','stations','apriltag','system','maps'];
   document.querySelectorAll('.tab-btn').forEach((b,i) => {
     b.classList.toggle('active', names[i]===name);
   });
@@ -1746,6 +1887,12 @@ function showTab(name) {
   setEditMode(name==='stations');
   if (name==='maps') loadMapList();
   if (name==='stations') renderStationEditList();
+  // Only pull the camera MJPEG stream while the AprilTag tab is open.
+  const atImg = document.getElementById('atag-stream');
+  if (atImg) {
+    if (name==='apriltag') atImg.src = `http://${location.hostname}:8081/stream.mjpg`;
+    else atImg.removeAttribute('src');
+  }
   // Entering Drive: preset manual speed 0.70 and rotation 1.0.
   if (name==='drive') {
     document.getElementById('sl-speed').value = 0.70;

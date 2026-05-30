@@ -32,6 +32,7 @@ _NAV_SPEED_DEFAULT = 0.50   # default until dashboard sets it
 # Navigation states
 IDLE             = 'IDLE'
 NAVIGATING       = 'NAVIGATING'
+ARRIVED_PAUSE    = 'ARRIVED_PAUSE'  # reached point: settle, then look for the tag
 CREEPING         = 'CREEPING'
 SPINNING         = 'SPINNING'
 CENTERING        = 'CENTERING'
@@ -72,6 +73,8 @@ class GoalNavServer(Node):
 
         self.cmd_pub    = self.create_publisher(Twist,  '/cmd_vel',    10)
         self.status_pub = self.create_publisher(String, '/nav_status', 10)
+        self.actuator_pub = self.create_publisher(String, '/actuator/command', 10)
+        self.dock_pub   = self.create_publisher(String, '/dock_status', 10)  # for dashboard
 
         self.tf_buffer   = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
@@ -120,6 +123,34 @@ class GoalNavServer(Node):
         self.tag_id_seen = -1
         self.tag_dist    = 999.0
         self.tag_center  = CAMERA_CENTER_X
+        self.tag_size_px = 0.0           # apparent size from /apriltag/size_px
+        self.tag_fresh   = False         # True only on a real detection frame
+        self.limit_switch = False        # dock limit switch (True = pressed home)
+
+        # ── Live-tunable docking/alignment params (dashboard → /apriltag/align_params) ──
+        self.cam_center_x    = CAMERA_CENTER_X
+        self.center_tol_px   = 22.0      # ± px considered "centred"
+        self.center_turn     = 0.55      # MAX centering rotation (proportional below)
+        self.search_turn     = 0.40      # rotation speed while searching for the tag (settable)
+        # Forward approach speed once centred (settable; user wants ~0.65–0.70).
+        self.approach_fast   = 0.67
+        self.approach_slow   = 0.40
+        self.approach_vslow  = 0.22      # final crawl near the fit size
+        self.slow_dist       = SLOW_DISTANCE
+        self.vslow_dist      = VERY_SLOW_DISTANCE
+        self.safety_dist     = SAFETY_STOP_DIST
+        self.target_fit_px   = 220.0     # tag size (px) at which to slow to a crawl (not a stop)
+        self.fit_tol_px      = 25.0      # tolerance band around the crawl size
+        self.approach_max_dist = 1.20    # safety cap (m): max forward push if the switch never fires
+        self._approach_start_pos = None
+        self.center_settle_need = 6      # in-tolerance ticks before approaching (~0.6s)
+        self.trigger_actuator   = True   # decision: lock/pickup once aligned & verified
+        self.actuator_cmd       = 'PICKUP'
+        self._actuator_sent     = False
+        self._wrong_tag_count   = 0      # consecutive ticks a wrong tag is seen while docking
+        # Settle at the station point before looking for the tag (settable).
+        self.dock_pause_sec     = 3.0
+        self._arrive_pause_start = None
 
         qos_be = rclpy.qos.QoSProfile(
             depth=10,
@@ -130,7 +161,11 @@ class GoalNavServer(Node):
         self.create_subscription(Int32,       '/apriltag/id',       self._tag_id_cb,      10)
         self.create_subscription(Float32,     '/apriltag/distance', self._tag_dist_cb,    10)
         self.create_subscription(Float32,     '/apriltag/center_x', self._tag_center_cb,  10)
+        self.create_subscription(Float32,     '/apriltag/size_px',  self._tag_size_cb,    10)
+        self.create_subscription(Bool,        '/apriltag/fresh',    self._tag_fresh_cb,   10)
+        self.create_subscription(String,      '/apriltag/align_params', self._align_params_cb, 10)
         self.create_subscription(String,      '/actuator/raw_line', self._actuator_cb,    10)
+        self.create_subscription(Bool,        '/actuator/limit_switch', self._limit_cb,   10)
         self.create_subscription(PoseStamped, '/goal_pose',         self._goal_cb,        10)
         self.create_subscription(Bool,        '/nav_cancel',        self._cancel_cb,      10)
         self.create_subscription(Bool,        '/obstacle_enable',   self._obs_enable_cb,  10)
@@ -203,6 +238,11 @@ class GoalNavServer(Node):
         self._obs_wait_start     = None
         self._recover_start_pos  = None
         self._recover_target_yaw = None
+        self._actuator_sent      = False
+        self._wrong_tag_count    = 0
+        self._arrive_pause_start = None
+        self._approach_start_pos = None
+        self.limit_switch        = False
 
     # ------------------------------------------------------------------ #
     # Sensor callbacks                                                     #
@@ -218,7 +258,8 @@ class GoalNavServer(Node):
             return
 
         # Disable obstacle detection during docking and reverse (intentional motion).
-        if self.state in (CREEPING, CENTERING, APPROACHING, UNDER_FRAME, OBSTACLE_REVERSE):
+        if self.state in (ARRIVED_PAUSE, CREEPING, CENTERING, APPROACHING,
+                          UNDER_FRAME, OBSTACLE_REVERSE):
             self.obstacle_ahead = False
             return
 
@@ -275,11 +316,48 @@ class GoalNavServer(Node):
     def _tag_id_cb(self, msg):     self.tag_id_seen = msg.data
     def _tag_dist_cb(self, msg):   self.tag_dist    = msg.data
     def _tag_center_cb(self, msg): self.tag_center  = msg.data
+    def _tag_size_cb(self, msg):   self.tag_size_px = msg.data
+    def _tag_fresh_cb(self, msg):  self.tag_fresh   = msg.data
+
+    def _align_params_cb(self, msg: String):
+        """Live docking calibration from the dashboard ("key=value,..")."""
+        try:
+            for part in msg.data.split(','):
+                if not part.strip():
+                    continue
+                k, v = part.split('='); k = k.strip(); v = v.strip()
+                if   k == 'cam_center_x':  self.cam_center_x  = float(v)
+                elif k == 'center_tol_px': self.center_tol_px = float(v)
+                elif k == 'center_turn':   self.center_turn   = float(v)
+                elif k == 'search_turn':   self.search_turn   = float(v)
+                elif k == 'approach_fast': self.approach_fast = float(v)
+                elif k == 'approach_slow': self.approach_slow = float(v)
+                elif k == 'approach_vslow':self.approach_vslow= float(v)
+                elif k == 'slow_dist':     self.slow_dist     = float(v)
+                elif k == 'vslow_dist':    self.vslow_dist    = float(v)
+                elif k == 'safety_dist':   self.safety_dist   = float(v)
+                elif k == 'target_fit_px': self.target_fit_px = float(v)
+                elif k == 'fit_tol_px':    self.fit_tol_px = float(v)
+                elif k == 'approach_max':  self.approach_max_dist = float(v)
+                elif k == 'center_settle': self.center_settle_need = int(float(v))
+                elif k == 'dock_pause':    self.dock_pause_sec = max(0.0, float(v))
+                elif k == 'trigger_actuator': self.trigger_actuator = (v not in ('0','false','False'))
+                elif k == 'actuator_cmd':  self.actuator_cmd  = v
+            self.get_logger().info(
+                f'Align params — center_x={self.cam_center_x} tol={self.center_tol_px} '
+                f'fit_px={self.target_fit_px} safety={self.safety_dist} '
+                f'actuator={"on:"+self.actuator_cmd if self.trigger_actuator else "off"}')
+        except Exception as e:
+            self.get_logger().warn(f'Bad /apriltag/align_params "{msg.data}": {e}')
 
     def _actuator_cb(self, msg: String):
         if msg.data.strip() == 'LOCKED':
             self.get_logger().info('Actuator LOCKED — backing up.')
             self.actuator_locked = True
+
+    def _limit_cb(self, msg: Bool):
+        # Dock limit switch — True when the frame is pressed home (DOCKED).
+        self.limit_switch = bool(msg.data)
 
     def _nav_speed_cb(self, msg: Float32):
         self.nav_speed = max(0.05, min(1.0, float(msg.data)))
@@ -336,6 +414,7 @@ class GoalNavServer(Node):
         self._pub_status(self.state)
         dispatch = {
             NAVIGATING:       self._navigate,
+            ARRIVED_PAUSE:    self._arrived_pause,
             CREEPING:         self._creep_forward,
             SPINNING:         self._spin_search,
             CENTERING:        self._center_on_tag,
@@ -404,13 +483,9 @@ class GoalNavServer(Node):
             self.get_logger().info('REACHED destination.')
 
             if self.tag_id is not None:
-                if self.tag_seen and self.tag_id_seen == self.tag_id:
-                    self.get_logger().info(
-                        f'Tag {self.tag_id} visible — centering...')
-                    self.state = CENTERING
-                else:
-                    self.get_logger().info('Tag not visible — creeping...')
-                    self.state = CREEPING
+                # Settle first, THEN look for the tag, THEN approach slowly.
+                self._arrive_pause_start = None
+                self.state = ARRIVED_PAUSE
             else:
                 self._arrive()
             return
@@ -429,6 +504,31 @@ class GoalNavServer(Node):
             cmd.angular.z = max(-self.nav_rot_speed,
                                 min(self.nav_rot_speed, self.nav_rot_speed * heading_error / 0.8))
         self.cmd_pub.publish(cmd)
+
+    def _arrived_pause(self):
+        """Reached the station point: stop and settle for dock_pause_sec, then
+        look for the tag. The robot does NOT move forward until the tag is
+        detected — if it isn't seen after the pause it rotates in place to find
+        it, and only then centres + approaches slowly."""
+        self.cmd_pub.publish(Twist())
+        now = self.get_clock().now().nanoseconds * 1e-9
+        if self._arrive_pause_start is None:
+            self._arrive_pause_start = now
+            self.get_logger().info(
+                f'Arrived — settling {self.dock_pause_sec:.1f}s before detecting tag {self.tag_id}')
+            self._pub_dock(f'ARRIVED settling {self.dock_pause_sec:.1f}s')
+            return
+        if now - self._arrive_pause_start < self.dock_pause_sec:
+            return
+        self._arrive_pause_start = None
+        if self.tag_seen and self.tag_id_seen == self.tag_id:
+            self.get_logger().info(f'Tag {self.tag_id} detected — approaching slowly')
+            self._pub_dock(f'TAG_DETECTED id={self.tag_id}')
+            self.state = CENTERING
+        else:
+            self.get_logger().info('Tag not seen after pause — rotating to search...')
+            self._pub_dock('SEARCHING')
+            self.state = SPINNING
 
     def _creep_forward(self):
         if self.tag_seen and self.tag_id_seen == self.tag_id:
@@ -454,69 +554,118 @@ class GoalNavServer(Node):
             self.state = CENTERING
             return
         cmd = Twist()
-        cmd.angular.z = self.nav_rot_speed
+        cmd.angular.z = self.nav_rot_speed   # search at the Go-to-Station rotation speed
         self.cmd_pub.publish(cmd)
         self.get_logger().info(f'[SPIN] searching for tag {self.tag_id}...')
 
+    def _pub_dock(self, text: str):
+        self.dock_pub.publish(String(data=text))
+
     def _center_on_tag(self):
+        # ── Station verification: a DIFFERENT tag than this station expects ──
+        if (self.tag_seen and self.tag_id is not None
+                and self.tag_id_seen != self.tag_id):
+            self._wrong_tag_count += 1
+            if self._wrong_tag_count >= 10:
+                self.get_logger().warn(
+                    f'WRONG TAG {self.tag_id_seen} (expected {self.tag_id}) — searching...')
+                self._pub_dock(f'WRONG_TAG seen={self.tag_id_seen} expected={self.tag_id}')
+                self._wrong_tag_count = 0
+            self.state = SPINNING
+            return
         if not self.tag_seen or self.tag_id_seen != self.tag_id:
             self.get_logger().warn('Lost tag — spinning...')
             self.state = SPINNING
             return
+        self._wrong_tag_count = 0
 
-        error_x = self.tag_center - CAMERA_CENTER_X
-        if abs(error_x) <= CENTER_TOLERANCE:
+        error_x = self.tag_center - self.cam_center_x
+        # Centred → hold still and count settle ticks, then go forward.
+        if abs(error_x) <= self.center_tol_px:
             self.cmd_pub.publish(Twist())
             self._center_settled += 1
-            self.get_logger().info(
-                f'[CENTER] holding ({self._center_settled}/{CENTER_SETTLE_NEED})...')
-            if self._center_settled >= CENTER_SETTLE_NEED:
+            if self._center_settled >= self.center_settle_need:
                 self._center_settled = 0
-                self.get_logger().info('Settled — approaching...')
+                self._approach_start_pos = None
+                self.get_logger().info(f'Centred on tag {self.tag_id} — going forward until limit switch...')
+                self._pub_dock(f'CENTERED station={self.tag_id}')
                 self.state = APPROACHING
             return
 
         self._center_settled = 0
+        # Only rotate on a FRESH detection — never on a latched/stale centre,
+        # which would make it overshoot and "keep spinning".
+        if not self.tag_fresh:
+            self.cmd_pub.publish(Twist())
+            return
+        # Proportional rotation using the Go-to-Station ROTATION speed (same as
+        # nav), scaled down near centre so it settles instead of oscillating.
+        frac = min(1.0, abs(error_x) / 200.0)
+        mag  = self.nav_rot_speed * max(0.30, frac)
         cmd = Twist()
-        cmd.angular.z = -CENTER_TURN_SPEED if error_x > 0 else CENTER_TURN_SPEED
+        cmd.angular.z = -mag if error_x > 0 else mag
         self.cmd_pub.publish(cmd)
-        self.get_logger().info(f'[CENTER] error_x={error_x:.1f}px — rotating...')
+        self.get_logger().info(f'[CENTER] error_x={error_x:.1f}px az={cmd.angular.z:.2f}')
 
     def _approach_tag(self):
-        if not self.tag_seen or self.tag_id_seen != self.tag_id:
+        # ── STOP CONDITION: dock limit switch pressed (DOCKED) ──
+        if self.limit_switch:
             self.cmd_pub.publish(Twist())
-            self.get_logger().warn('Lost tag — re-centering...')
-            self.state = CENTERING
-            return
-
-        if self.tag_dist <= SAFETY_STOP_DIST:
-            self.cmd_pub.publish(Twist())
-            self.get_logger().info('UNDER FRAME — waiting for actuator LOCK...')
+            self.get_logger().info(f'Limit switch pressed — DOCKED at station {self.tag_id}.')
+            self._pub_dock(f'DOCKED station={self.tag_id}')
             self.state = UNDER_FRAME
             return
 
-        error_x = self.tag_center - CAMERA_CENTER_X
-        if abs(error_x) > CENTER_TOLERANCE * 3:
-            self.cmd_pub.publish(Twist())
-            self._center_settled = 0
-            self.get_logger().warn(
-                f'[APPROACH] Large drift ({error_x:.1f}px) — re-centering...')
-            self.state = CENTERING
-            return
-
-        forward = (APPROACH_VERY_SLOW if self.tag_dist <= VERY_SLOW_DISTANCE
-                   else APPROACH_SLOW  if self.tag_dist <= SLOW_DISTANCE
-                   else APPROACH_FAST)
+        # Drive forward until that switch fires. Steer to stay centred WHILE the
+        # tag is visible & fresh; once it leaves the close-up FOV, keep going
+        # straight (the tag naturally disappears as we press into the frame).
         cmd = Twist()
-        cmd.linear.x = forward
+        # Forward = Go-to-Station NAV speed; crawl (40%) for the final push near the dock.
+        near  = self.target_fit_px - 3.0 * self.fit_tol_px
+        close = (not self.tag_seen) or (self.target_fit_px > 0 and self.tag_size_px >= near)
+        cmd.linear.x = (self.nav_speed * 0.4) if close else self.nav_speed
+
+        if self.tag_seen and self.tag_fresh and self.tag_id_seen == self.tag_id:
+            error_x = self.tag_center - self.cam_center_x
+            if abs(error_x) > self.center_tol_px:
+                frac = min(1.0, abs(error_x) / 200.0)
+                mag  = self.nav_rot_speed * max(0.25, frac) * 0.5
+                cmd.angular.z = -mag if error_x > 0 else mag
+
+        # Safety cap: never push more than approach_max_dist if the switch never
+        # fires (e.g. actuator/switch offline) — stop and report instead of ramming.
+        pose = self._get_pose()
+        if pose is not None:
+            if self._approach_start_pos is None:
+                self._approach_start_pos = (pose[0], pose[1])
+            pushed = math.hypot(pose[0] - self._approach_start_pos[0],
+                                pose[1] - self._approach_start_pos[1])
+            if pushed >= self.approach_max_dist:
+                self.cmd_pub.publish(Twist())
+                self.get_logger().warn(
+                    f'Pushed {pushed*100:.0f}cm with no limit switch — stopping '
+                    f'(check dock alignment / actuator bridge).')
+                self._pub_dock('NO_DOCK no limit switch within max push')
+                self.state = IDLE
+                self._pub_status(IDLE)
+                return
+
         self.cmd_pub.publish(cmd)
         self.get_logger().info(
-            f'[APPROACH] dist={self.tag_dist:.2f} m  error_x={error_x:.1f} px')
+            f'[APPROACH→switch] fwd={cmd.linear.x:.2f} size={self.tag_size_px:.0f}px '
+            f'seen={self.tag_seen} switch={self.limit_switch}')
 
     def _under_frame(self):
         self.cmd_pub.publish(Twist())
+        # Aligned & verified → trigger the actuator once (if enabled).
+        if self.trigger_actuator and not self._actuator_sent:
+            self.actuator_pub.publish(String(data=self.actuator_cmd))
+            self._actuator_sent = True
+            self.get_logger().info(f'Aligned — sent actuator command: {self.actuator_cmd}')
+            self._pub_dock(f'ACTUATOR {self.actuator_cmd}')
         if self.actuator_locked:
             self.actuator_locked  = False
+            self._actuator_sent   = False
             self.backup_start_pos = None
             self.state            = BACKING_UP
 
